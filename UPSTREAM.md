@@ -1,6 +1,6 @@
-# Upstream and generation
+# Upstream and provenance
 
-The Isabell C core header is derived from [Khronos Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers), commit `b32b336a4e540ca06c830c48deee337b6f5bca20`. Copyright remains with the respective upstream holders. The upstream project offers Apache-2.0 or MIT for the included files. This copy uses Apache-2.0, included in [LICENSE](LICENSE). Original SPDX and copyright notices are retained in the generated header.
+The Isabell C core header is derived from [Khronos Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers), commit `b32b336a4e540ca06c830c48deee337b6f5bca20`. Copyright remains with the respective upstream holders. The upstream project offers Apache-2.0 or MIT for the included files. This copy uses Apache-2.0, included in [LICENSE](LICENSE). Original SPDX and copyright notices are retained in the header.
 
 ## Changes
 
@@ -9,15 +9,9 @@ The Isabell C core header is derived from [Khronos Vulkan-Headers](https://githu
 - Loader exports and extension-name strings retain their Vulkan spelling. Command aliases map to the actual `vk*` exports.
 - This is a derived C header. It does not include the Vulkan-Hpp C++ bindings, platform surface headers, a loader, or a new GPU driver.
 
-## Regenerate
+## Maintenance
 
-Check out the pinned upstream commit, then run from this repository:
-
-```sh
-python3 generate_isabell.py /path/to/Vulkan-Headers isabell.h
-```
-
-The generated header is committed for convenience. Review upstream licensing and changes before updating the pinned revision.
+The generation script is maintained separately from this repository. Review upstream licensing and changes before updating the pinned revision.
 
 ## Compatibility
 
