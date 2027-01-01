@@ -6,7 +6,36 @@ if(NOT ISABELL_VULKAN_LOADER)
     message(FATAL_ERROR "Vulkan loader not found. Install the Vulkan runtime or set ISABELL_VULKAN_LOADER.")
 endif()
 
-add_library(isabell STATIC src/isabell_runtime.c src/isabell_clear.c src/isabell_resources.c src/isabell_pipeline.c src/isabell_images.c src/isabell_descriptors.c src/isabell_scene.c src/isabell_pool.c src/isabell_batch.c src/isabell_render.c src/isabell_graph.c src/isabell_image_graph.c src/isabell_visibility.c src/isabell_sprite.c src/isabell_compute.c src/isabell_culling.c src/isabell_pbr.c src/isabell_cascades.c src/isabell_buffer_graph.c src/isabell_skinning.c src/isabell_ibl.c src/isabell_msaa.c src/isabell_reflection.c src/isabell_advanced.c src/isabell_particles.c src/isabell_occlusion.c src/isabell_motion.c src/isabell_util.c)
+add_library(isabell STATIC
+    src/isabell_runtime.c
+    src/isabell_clear.c
+    src/isabell_resources.c
+    src/isabell_pipeline.c
+    src/isabell_images.c
+    src/isabell_descriptors.c
+    src/isabell_scene.c
+    src/isabell_pool.c
+    src/isabell_batch.c
+    src/isabell_render.c
+    src/isabell_graph.c
+    src/isabell_image_graph.c
+    src/isabell_visibility.c
+    src/isabell_sprite.c
+    src/isabell_compute.c
+    src/isabell_culling.c
+    src/isabell_pbr.c
+    src/isabell_cascades.c
+    src/isabell_buffer_graph.c
+    src/isabell_skinning.c
+    src/isabell_ibl.c
+    src/isabell_msaa.c
+    src/isabell_reflection.c
+    src/isabell_advanced.c
+    src/isabell_particles.c
+    src/isabell_occlusion.c
+    src/isabell_motion.c
+    src/isabell_util.c
+)
 target_include_directories(isabell PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include/isabell")
 target_compile_features(isabell PUBLIC c_std_11)
 target_link_libraries(isabell PUBLIC "${ISABELL_VULKAN_LOADER}")
@@ -35,71 +64,17 @@ if(ISABELL_WINDOW_SDL2)
         target_link_libraries(isabell PUBLIC SDL2::SDL2)
         target_compile_definitions(isabell PUBLIC ISABELL_HAS_SDL2=1)
         if(ISABELL_BUILD_EXAMPLE)
-            add_executable(isabell_window_cascades examples/window_cascades.c)
-            if(TARGET SDL2::SDL2main)
-                target_link_libraries(isabell_window_cascades PRIVATE SDL2::SDL2main)
-            endif()
-            target_link_libraries(isabell_window_cascades PRIVATE Isabell::Isabell)
-            add_executable(isabell_window_particles examples/window_particles.c)
-            if(TARGET SDL2::SDL2main)
-                target_link_libraries(isabell_window_particles PRIVATE SDL2::SDL2main)
-            endif()
-            target_link_libraries(isabell_window_particles PRIVATE Isabell::Isabell)
-            add_executable(isabell_window_deferred examples/window_deferred.c)
-            if(TARGET SDL2::SDL2main)
-                target_link_libraries(isabell_window_deferred PRIVATE SDL2::SDL2main)
-            endif()
-            target_link_libraries(isabell_window_deferred PRIVATE Isabell::Isabell)
-            add_executable(isabell_window_ibl examples/window_ibl.c)
-            if(TARGET SDL2::SDL2main)
-                target_link_libraries(isabell_window_ibl PRIVATE SDL2::SDL2main)
-            endif()
-            target_link_libraries(isabell_window_ibl PRIVATE Isabell::Isabell)
-            add_executable(isabell_window_pbr examples/window_pbr.c)
-            if(TARGET SDL2::SDL2main)
-                target_link_libraries(isabell_window_pbr PRIVATE SDL2::SDL2main)
-            endif()
-            target_link_libraries(isabell_window_pbr PRIVATE Isabell::Isabell)
-            add_executable(isabell_window_culling examples/window_culling.c)
-            if(TARGET SDL2::SDL2main)
-                target_link_libraries(isabell_window_culling PRIVATE SDL2::SDL2main)
-            endif()
-            target_link_libraries(isabell_window_culling PRIVATE Isabell::Isabell)
-            add_executable(isabell_window_compute examples/window_compute.c)
-            if(TARGET SDL2::SDL2main)
-                target_link_libraries(isabell_window_compute PRIVATE SDL2::SDL2main)
-            endif()
-            target_link_libraries(isabell_window_compute PRIVATE Isabell::Isabell)
-            add_executable(isabell_window_shadow examples/window_shadow.c)
-            if(TARGET SDL2::SDL2main)
-                target_link_libraries(isabell_window_shadow PRIVATE SDL2::SDL2main)
-            endif()
-            target_link_libraries(isabell_window_shadow PRIVATE Isabell::Isabell)
-            add_executable(isabell_window_post examples/window_post.c)
-            if(TARGET SDL2::SDL2main)
-                target_link_libraries(isabell_window_post PRIVATE SDL2::SDL2main)
-            endif()
-            target_link_libraries(isabell_window_post PRIVATE Isabell::Isabell)
-            add_executable(isabell_window_batch examples/window_batch.c)
-            if(TARGET SDL2::SDL2main)
-                target_link_libraries(isabell_window_batch PRIVATE SDL2::SDL2main)
-            endif()
-            target_link_libraries(isabell_window_batch PRIVATE Isabell::Isabell)
-            add_executable(isabell_window_cube examples/window_cube.c)
-            if(TARGET SDL2::SDL2main)
-                target_link_libraries(isabell_window_cube PRIVATE SDL2::SDL2main)
-            endif()
-            target_link_libraries(isabell_window_cube PRIVATE Isabell::Isabell)
-            add_executable(isabell_window_triangle examples/window_triangle.c)
-            if(TARGET SDL2::SDL2main)
-                target_link_libraries(isabell_window_triangle PRIVATE SDL2::SDL2main)
-            endif()
-            target_link_libraries(isabell_window_triangle PRIVATE Isabell::Isabell)
-            add_executable(isabell_window_example examples/window_clear.c)
-            if(TARGET SDL2::SDL2main)
-                target_link_libraries(isabell_window_example PRIVATE SDL2::SDL2main)
-            endif()
-            target_link_libraries(isabell_window_example PRIVATE Isabell::Isabell)
+            function(isabell_add_window_example name source)
+                add_executable(${name} ${source})
+                if(TARGET SDL2::SDL2main)
+                    target_link_libraries(${name} PRIVATE SDL2::SDL2main)
+                endif()
+                target_link_libraries(${name} PRIVATE Isabell::Isabell)
+            endfunction()
+            foreach(example cascades particles deferred ibl pbr culling compute shadow post batch cube triangle)
+                isabell_add_window_example(isabell_window_${example} examples/window_${example}.c)
+            endforeach()
+            isabell_add_window_example(isabell_window_example examples/window_clear.c)
         endif()
     else()
         message(STATUS "SDL2 not found; window backend disabled")
@@ -134,27 +109,19 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
-    add_executable(isabell_render_helpers_test tests/render_helpers.c)
-    target_link_libraries(isabell_render_helpers_test PRIVATE Isabell::Isabell)
-    add_test(NAME isabell_render_helpers COMMAND isabell_render_helpers_test)
-endif()
-if(BUILD_TESTING)
-    # Requires a Vulkan device and a compiled skinning.comp shader. Run manually.
+    foreach(test render_helpers feature_helpers util_helpers)
+        if(test STREQUAL "util_helpers")
+            set(target isabell_util_test)
+        else()
+            set(target isabell_${test}_test)
+        endif()
+        add_executable(${target} tests/${test}.c)
+        target_link_libraries(${target} PRIVATE Isabell::Isabell)
+        add_test(NAME isabell_${test} COMMAND ${target})
+    endforeach()
+    # These tests require a GPU and compiled shaders. Run them manually.
     add_executable(isabell_gpu_features_test tests/gpu_features.c)
     target_link_libraries(isabell_gpu_features_test PRIVATE Isabell::Isabell)
-endif()
-if(BUILD_TESTING)
-    add_executable(isabell_feature_helpers_test tests/feature_helpers.c)
-    target_link_libraries(isabell_feature_helpers_test PRIVATE Isabell::Isabell)
-    add_test(NAME isabell_feature_helpers COMMAND isabell_feature_helpers_test)
-endif()
-if(BUILD_TESTING)
-    # Manual GPU test requiring the compiled motion shaders.
     add_executable(isabell_gpu_visibility_test tests/gpu_visibility.c)
     target_link_libraries(isabell_gpu_visibility_test PRIVATE Isabell::Isabell)
-endif()
-if(BUILD_TESTING)
-    add_executable(isabell_util_test tests/util_helpers.c)
-    target_link_libraries(isabell_util_test PRIVATE Isabell::Isabell)
-    add_test(NAME isabell_util_helpers COMMAND isabell_util_test)
 endif()
