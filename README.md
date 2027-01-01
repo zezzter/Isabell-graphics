@@ -1,4 +1,4 @@
-# Isabell 1.x
+# Isabell
 
 **Experimental Vulkan-based graphics API and rendering helpers in C11.**
 
@@ -28,6 +28,16 @@ With SDL2 and a shader compiler available, run a window example.
 ```sh
 cmake --build build --target isabell_shaders isabell_window_deferred
 ./build/isabell_window_deferred build/shaders/pbr.vert.spv build/shaders/gbuffer.frag.spv build/shaders/post.vert.spv build/shaders/deferred.frag.spv
+```
+
+The default build produces `libisabell.so` on Linux. Link with `-lisabell`
+and include `<isabell/isabell_runtime.h>`. The library uses the Vulkan loader
+at runtime. For a static build, configure with `-DBUILD_SHARED_LIBS=OFF`.
+
+To install the library and headers into a local prefix:
+
+```sh
+cmake --install build --prefix ./install
 ```
 
 On multi-configuration generators, executables may be under `build/Release/`.

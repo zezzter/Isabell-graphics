@@ -6,7 +6,8 @@ if(NOT ISABELL_VULKAN_LOADER)
     message(FATAL_ERROR "Vulkan loader not found. Install the Vulkan runtime or set ISABELL_VULKAN_LOADER.")
 endif()
 
-add_library(isabell STATIC
+option(BUILD_SHARED_LIBS "Build Isabell as a shared library" ON)
+add_library(isabell
     src/isabell_runtime.c
     src/isabell_clear.c
     src/isabell_resources.c
@@ -57,6 +58,18 @@ add_library(isabell STATIC
     src/isabell_world_stream.c
     src/isabell_frame_plan.c
 )
+set_target_properties(isabell PROPERTIES
+    OUTPUT_NAME isabell
+    VERSION ${PROJECT_VERSION}
+    SOVERSION ${PROJECT_VERSION_MAJOR}
+    WINDOWS_EXPORT_ALL_SYMBOLS ON)
+include(GNUInstallDirs)
+install(TARGETS isabell
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(DIRECTORY include/isabell DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(FILES LICENSE docs/THIRD_PARTY_NOTICES.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/isabell)
 target_include_directories(isabell PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include/isabell")
 target_compile_features(isabell PUBLIC c_std_11)
 target_link_libraries(isabell PUBLIC "${ISABELL_VULKAN_LOADER}")
