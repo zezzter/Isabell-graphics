@@ -80,6 +80,13 @@ IsabellResult isabellCreateRenderImage(IsabellPhysicalDevice physical, const Isa
         ISABELL_IMAGE_ASPECT_COLOR_BIT, 1, ISABELL_SAMPLE_COUNT_1_BIT, out);
 }
 
+IsabellResult isabellCreateUploadImage(IsabellPhysicalDevice p,const IsabellGraphicsDevice* d,
+    uint32_t w,uint32_t h,int srgb,IsabellImageResource* out) {
+    return create_image(p,d,w,h,srgb?ISABELL_FORMAT_R8G8B8A8_SRGB:ISABELL_FORMAT_R8G8B8A8_UNORM,
+        ISABELL_IMAGE_USAGE_TRANSFER_DST_BIT|ISABELL_IMAGE_USAGE_TRANSFER_SRC_BIT|ISABELL_IMAGE_USAGE_SAMPLED_BIT,
+        ISABELL_IMAGE_ASPECT_COLOR_BIT,1,ISABELL_SAMPLE_COUNT_1_BIT,out);
+}
+
 static IsabellResult create_texture(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* d,
     uint32_t width, uint32_t height, const void* pixels, size_t bytes, IsabellFormat format, int mipmapped,
     uint32_t* mipLevels, IsabellImageResource* out) {

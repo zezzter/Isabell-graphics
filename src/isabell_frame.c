@@ -94,6 +94,14 @@ IsabellResult isabellSubmitFrame(IsabellFrameScheduler* s,const IsabellFrameSubm
     if (r==ISABELL_SUCCESS) { f->pending=1; s->next=(s->next+1)%s->count; }
     return r;
 }
+IsabellResult isabellWaitFrameSlot(IsabellFrameScheduler* s,uint32_t index,uint64_t timeout) {
+    if (!s || index>=s->count || s->recording) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    FrameSlot* f=&s->slots[index];
+    if (!f->pending) return ISABELL_SUCCESS;
+    IsabellResult r=isabellWaitForFences(s->device.handle,1,&f->fence,ISABELL_TRUE,timeout);
+    if (r==ISABELL_SUCCESS) f->pending=0;
+    return r;
+}
 void isabellCancelFrame(IsabellFrameScheduler* s) {
     if (s) s->recording=0;
 }

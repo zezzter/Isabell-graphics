@@ -16,6 +16,7 @@ struct IsabellBufferPool {
     IsabellDeviceMemory memory;
     void* mapped;
     uint64_t nextId;
+    IsabellDeviceSize capacity,allocationBytes;
     Block* blocks;
 };
 
@@ -40,7 +41,7 @@ static IsabellResult create_pool(IsabellPhysicalDevice physical, const IsabellGr
     p->device=d->handle; p->graphics=*d; p->physical=physical; p->deviceLocal=local; p->nextId=1;
     p->blocks=calloc(1,sizeof(*p->blocks));
     if (!p->blocks) { free(p); return ISABELL_ERROR_OUT_OF_HOST_MEMORY; }
-    p->blocks->size=capacity;
+    p->blocks->size=capacity; p->capacity=capacity;
     IsabellBufferCreateInfo bi={0};
     bi.sType=ISABELL_STRUCTURE_TYPE_BUFFER_CREATE_INFO; bi.size=capacity;
     bi.usage=usage | (local ? ISABELL_BUFFER_USAGE_TRANSFER_DST_BIT : 0); bi.sharingMode=ISABELL_SHARING_MODE_EXCLUSIVE;
@@ -49,6 +50,7 @@ static IsabellResult create_pool(IsabellPhysicalDevice physical, const IsabellGr
     IsabellMemoryRequirements req;
     IsabellPhysicalDeviceMemoryProperties props;
     isabellGetBufferMemoryRequirements(d->handle,p->buffer,&req);
+    p->allocationBytes=req.size;
     isabellGetPhysicalDeviceMemoryProperties(physical,&props);
     uint32_t type=UINT32_MAX;
     IsabellMemoryPropertyFlags flags=local ? ISABELL_MEMORY_PROPERTY_DEVICE_LOCAL_BIT :
@@ -82,6 +84,18 @@ IsabellResult isabellCreateDeviceBufferPool(IsabellPhysicalDevice p,const Isabel
 
 IsabellBuffer isabellGetPoolBuffer(const IsabellBufferPool* p) {
     return p ? p->buffer : ISABELL_NULL_HANDLE;
+}
+
+int isabellGetPoolStats(const IsabellBufferPool* p,IsabellPoolStats* out) {
+    if (!out) return 0;
+    memset(out,0,sizeof(*out));
+    if (!p) return 0;
+    out->capacity=p->capacity; out->deviceAllocationBytes=p->allocationBytes;
+    for (const Block* b=p->blocks;b;b=b->next) {
+        if (b->id) { out->allocated+=b->size; out->liveSlices++; }
+        else { out->freeBytes+=b->size; if (b->size>out->largestFree) out->largestFree=b->size; }
+    }
+    return 1;
 }
 
 static void insert_after(Block* b, Block* n) {
