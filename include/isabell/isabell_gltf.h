@@ -9,6 +9,9 @@ typedef struct IsabellGltfVertex { float position[3],normal[3],uv[2]; } IsabellG
 typedef struct IsabellGltfPrimitive {
     IsabellGltfVertex* vertices;
     uint32_t* indices;
+    /* Optional four-influence skin attributes, one entry per vertex. */
+    uint32_t (*joints)[4];
+    float (*weights)[4];
     uint32_t vertexCount,indexCount;
     int32_t material; /* -1 means default */
 } IsabellGltfPrimitive;
@@ -29,8 +32,9 @@ typedef struct IsabellGltfAsset {
     IsabellGltfImage* images; size_t imageCount;
 } IsabellGltfAsset;
 /* Load triangle mesh primitives from .gltf or .glb. Meshes are in local space.
-   Scene instances, skins, animations, texture transforms and compressed meshes
-   are not imported. External buffer files are loaded relative to path.
+   Scene hierarchy and animation are loaded separately with isabellLoadGltfScene.
+   Four joint indices and weights are imported when present. Texture transforms
+   and compressed meshes are not imported. External buffer files are loaded relative to path.
    Images remain encoded. Returns 1 on success, 0 on failure. */
 int isabellLoadGltf(const char* path,IsabellGltfAsset* out);
 void isabellDestroyGltf(IsabellGltfAsset* asset);

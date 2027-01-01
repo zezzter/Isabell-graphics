@@ -20,6 +20,7 @@ size_t isabellClusterMeshLod(const IsabellTerrainVertex* vertices,uint32_t verte
 /* Unit quaternion in xyzw order. Translation and scale are linear, rotation
    uses shortest-path normalized interpolation. t is clamped to [0,1]. */
 typedef struct IsabellJointPose { float translation[3],rotation[4],scale[3]; } IsabellJointPose;
+IsabellMat4 isabellJointPoseMatrix(const IsabellJointPose* pose);
 void isabellBlendJointPoses(const IsabellJointPose* a,const IsabellJointPose* b,
     float t,IsabellJointPose* output,size_t jointCount);
 /* Local TRS to column-major matrices. Parents must precede children, with
