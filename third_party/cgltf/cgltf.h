@@ -363,6 +363,7 @@ typedef struct cgltf_attribute
 	cgltf_attribute_type type;
 	cgltf_int index;
 	cgltf_accessor* data;
+	cgltf_size draco_id; /* Isabell: Draco unique attribute ID, not an accessor. */
 } cgltf_attribute;
 
 typedef struct cgltf_image
@@ -6646,7 +6647,10 @@ static int cgltf_fixup_pointers(cgltf_data* data)
 				CGLTF_PTRFIXUP_REQ(data->meshes[i].primitives[j].draco_mesh_compression.buffer_view, data->buffer_views, data->buffer_views_count);
 				for (cgltf_size m = 0; m < data->meshes[i].primitives[j].draco_mesh_compression.attributes_count; ++m)
 				{
-					CGLTF_PTRFIXUP_REQ(data->meshes[i].primitives[j].draco_mesh_compression.attributes[m].data, data->accessors, data->accessors_count);
+					cgltf_attribute* attribute = &data->meshes[i].primitives[j].draco_mesh_compression.attributes[m];
+					if (!attribute->data) return CGLTF_ERROR_JSON;
+					attribute->draco_id = (cgltf_size)attribute->data - 1;
+					attribute->data = NULL;
 				}
 			}
 
