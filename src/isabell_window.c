@@ -13,6 +13,11 @@ struct IsabellWindow {
     IsabellSurfaceKHR surface;
     IsabellSwapchainKHR swapchain;
     IsabellImage* images;
+    IsabellImageView* views;
+    IsabellWindowImagesRelease releaseViews;
+    void* releaseData;
+    IsabellFormat format;
+    IsabellExtent2D extent;
     IsabellSemaphore* finished;
     uint32_t imageCount;
     IsabellSemaphore acquired[2];
@@ -23,6 +28,12 @@ struct IsabellWindow {
 
 static void drop_swapchain(IsabellWindow* w) {
     IsabellDevice d = w->device.handle;
+    if (w->views && w->releaseViews) w->releaseViews(w->releaseData);
+    if (w->views) {
+        for (uint32_t i = 0; i < w->imageCount; ++i)
+            if (w->views[i]) isabellDestroyImageView(d, w->views[i], NULL);
+    }
+    free(w->views); w->views = NULL;
     if (w->finished) {
         for (uint32_t i = 0; i < w->imageCount; ++i)
             if (w->finished[i]) isabellDestroySemaphore(d, w->finished[i], NULL);
@@ -77,6 +88,8 @@ static IsabellResult make_swapchain(IsabellWindow* w) {
     info.imageFormat = format.format; info.imageColorSpace = format.colorSpace;
     info.imageExtent = extent; info.imageArrayLayers = 1;
     info.imageUsage = ISABELL_IMAGE_USAGE_TRANSFER_DST_BIT;
+    if (caps.supportedUsageFlags & ISABELL_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)
+        info.imageUsage |= ISABELL_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     info.imageSharingMode = ISABELL_SHARING_MODE_EXCLUSIVE;
     info.preTransform = caps.currentTransform; info.compositeAlpha = alpha;
     info.presentMode = ISABELL_PRESENT_MODE_FIFO_KHR; info.clipped = ISABELL_TRUE;
@@ -84,11 +97,26 @@ static IsabellResult make_swapchain(IsabellWindow* w) {
     if (r != ISABELL_SUCCESS) { w->swapchain = ISABELL_NULL_HANDLE; return r; }
     r = isabellGetSwapchainImagesKHR(w->device.handle, w->swapchain, &w->imageCount, NULL);
     if (r != ISABELL_SUCCESS || !w->imageCount) return r == ISABELL_SUCCESS ? ISABELL_ERROR_INITIALIZATION_FAILED : r;
+    w->format = format.format; w->extent = extent;
     w->images = calloc(w->imageCount, sizeof(*w->images));
     w->finished = calloc(w->imageCount, sizeof(*w->finished));
     if (!w->images || !w->finished) return ISABELL_ERROR_OUT_OF_HOST_MEMORY;
     r = isabellGetSwapchainImagesKHR(w->device.handle, w->swapchain, &w->imageCount, w->images);
     if (r != ISABELL_SUCCESS) return r;
+    if (info.imageUsage & ISABELL_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) {
+        w->views = calloc(w->imageCount, sizeof(*w->views));
+        if (!w->views) return ISABELL_ERROR_OUT_OF_HOST_MEMORY;
+        for (uint32_t i = 0; i < w->imageCount; ++i) {
+            IsabellImageViewCreateInfo view = {0};
+            view.sType = ISABELL_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+            view.image = w->images[i]; view.viewType = ISABELL_IMAGE_VIEW_TYPE_2D;
+            view.format = format.format;
+            view.subresourceRange.aspectMask = ISABELL_IMAGE_ASPECT_COLOR_BIT;
+            view.subresourceRange.levelCount =  1; view.subresourceRange.layerCount = 1;
+            r = isabellCreateImageView(w->device.handle, &view, NULL, &w->views[i]);
+            if (r != ISABELL_SUCCESS) { w->views[i] = ISABELL_NULL_HANDLE; return r; }
+        }
+    }
     IsabellSemaphoreCreateInfo sem = {0};
     sem.sType = ISABELL_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
     for (uint32_t i = 0; i < w->imageCount; ++i) {
@@ -209,6 +237,20 @@ IsabellResult isabellCreateWindow(const char* title, uint32_t width, uint32_t he
     *out = w; return ISABELL_SUCCESS;
 fail:
     free(extensions); isabellDestroyWindow(w); return r;
+}
+
+IsabellResult isabellGetWindowImages(const IsabellWindow* w, IsabellWindowImages* out) {
+    if (!out) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    memset(out, 0, sizeof(*out));
+    if (!w || !w->views || w->recreate || w->failed) return ISABELL_ERROR_FEATURE_NOT_PRESENT;
+    out->device = &w->device; out->views = w->views; out->count = w->imageCount;
+    out->format = w->format; out->extent = w->extent;
+    return ISABELL_SUCCESS;
+}
+
+void isabellSetWindowImagesRelease(IsabellWindow* w, IsabellWindowImagesRelease release, void* userData) {
+    if (!w) return;
+    w->releaseViews = release; w->releaseData = userData;
 }
 
 int isabellPollWindow(IsabellWindow* w) {
