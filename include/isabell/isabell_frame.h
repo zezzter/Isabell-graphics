@@ -27,6 +27,8 @@ typedef struct IsabellFrameSubmitInfo {
 IsabellResult isabellSubmitFrame(IsabellFrameScheduler* scheduler,const IsabellFrameSubmitInfo* info);
 /* Discard a recording without submitting. */
 void isabellCancelFrame(IsabellFrameScheduler* scheduler);
+/* Wait for one slot's last submission. Zero timeout polls. */
+IsabellResult isabellWaitFrameSlot(IsabellFrameScheduler* scheduler,uint32_t index,uint64_t timeoutNs);
 typedef struct IsabellFrameUpload {
     IsabellBuffer buffer;
     IsabellDeviceSize offset,size;

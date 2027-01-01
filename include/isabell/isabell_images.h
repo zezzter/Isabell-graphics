@@ -20,6 +20,10 @@ IsabellResult isabellCreateMultisampleImage(IsabellPhysicalDevice physical,const
 /* A sampled color attachment for offscreen passes and render textures. */
 IsabellResult isabellCreateRenderImage(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* device,
     uint32_t width, uint32_t height, IsabellFormat format, IsabellImageResource* out);
+/* Allocate an RGBA8 image for queued uploads. Initially UNDEFINED.
+   Includes sampled, transfer source and transfer destination usage. */
+IsabellResult isabellCreateUploadImage(IsabellPhysicalDevice physical,const IsabellGraphicsDevice* device,
+    uint32_t width,uint32_t height,int srgb,IsabellImageResource* out);
 /* Uploads tightly packed RGBA8 pixels and waits for the graphics queue. */
 IsabellResult isabellCreateTextureRGBA8(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* device,
     uint32_t width, uint32_t height, const void* pixels, size_t bytes, IsabellImageResource* out);

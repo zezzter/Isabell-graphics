@@ -22,6 +22,12 @@ IsabellResult isabellCreateDeviceBufferPool(IsabellPhysicalDevice physical, cons
 IsabellResult isabellUploadDevicePoolSlice(IsabellBufferPool* pool, const IsabellBufferSlice* slice,
     const void* data, size_t bytes);
 IsabellBuffer isabellGetPoolBuffer(const IsabellBufferPool* pool);
+typedef struct IsabellPoolStats {
+    IsabellDeviceSize capacity,allocated,freeBytes,largestFree,deviceAllocationBytes;
+    uint32_t liveSlices;
+} IsabellPoolStats;
+/* Logical slice usage and Vulkan allocation size. The pool is fixed capacity. */
+int isabellGetPoolStats(const IsabellBufferPool* pool,IsabellPoolStats* out);
 /* Alignment is in bytes. Use device limits when allocating uniform/storage data. */
 IsabellResult isabellAllocatePoolSlice(IsabellBufferPool* pool, IsabellDeviceSize size,
     IsabellDeviceSize alignment, IsabellBufferSlice* out);
