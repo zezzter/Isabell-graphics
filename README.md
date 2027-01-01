@@ -63,6 +63,14 @@ and parameters with history targets at output resolution. These are building
 blocks for application-owned passes. See [screen effects](docs/SCREEN_EFFECTS.md)
 for bindings and limitations.
 
+## glTF scenes and animation
+
+The [glTF scene API](include/isabell/isabell_gltf_scene.h) imports node
+hierarchies, skin bindings and TRS animation clips from glTF/GLB. It evaluates
+STEP, LINEAR and CUBICSPLINE tracks and builds mesh-local joint matrices.
+The mesh importer also exposes four joint indices and weights per vertex when
+present. See [glTF scene integration](docs/GLTF_SCENES.md) for usage and limits.
+
 ## World streaming helpers
 
 The [world streaming API](include/isabell/isabell_world_stream.h) adds terrain

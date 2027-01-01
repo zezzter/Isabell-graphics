@@ -46,6 +46,7 @@ add_library(isabell STATIC
     src/isabell_virtual_texture.c
     src/isabell_pbr_ibl.c
     src/isabell_gltf.c
+    src/isabell_gltf_scene.c
     src/isabell_screen_effects.c
     src/isabell_world_stream.c
     src/isabell_frame_plan.c
@@ -228,4 +229,10 @@ if(BUILD_TESTING)
     add_executable(isabell_optimization_test tests/optimization.c)
     target_link_libraries(isabell_optimization_test PRIVATE Isabell::Isabell)
     add_test(NAME isabell_optimization COMMAND isabell_optimization_test)
+endif()
+
+if(BUILD_TESTING)
+    add_executable(isabell_gltf_scene_test tests/gltf_scene.c)
+    target_link_libraries(isabell_gltf_scene_test PRIVATE Isabell::Isabell)
+    add_test(NAME isabell_gltf_scene COMMAND isabell_gltf_scene_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/animated.gltf")
 endif()
