@@ -66,6 +66,12 @@ The public header `<isabell/isabell_resources.h>` provides device-local buffers 
 
 `isabellLoadShaderSpirv` creates a shader module from aligned SPIR-V words. Release it with `isabellReleaseShader` when it is no longer needed. Graphics pipelines and shader compilation tooling remain planned.
 
+## Graphics pipeline
+
+`<isabell/isabell_pipeline.h>` provides a single-color triangle-list pipeline, render pass, framebuffer helpers, and draw recording commands. Supply vertex and fragment modules, the color format, and the desired final image layout. Viewport and scissor are dynamic. Optional vertex descriptions, descriptor layouts, and push constants can be supplied in the pipeline description.
+
+The example GLSL sources live in `examples/shaders/`. If `glslc` or `glslangValidator` is installed, build the `isabell_shaders` target to generate SPIR-V under the build directory. The window backend does not yet expose its swapchain image views for this pipeline; presenting a triangle remains a follow-up.
+
 ## Getting started
 
 The initial runtime creates a Vulkan instance, lists available GPU adapters, creates a logical device with one graphics queue, and submits an empty command buffer. Build with CMake, a C11 compiler, and a Vulkan loader and driver installed.

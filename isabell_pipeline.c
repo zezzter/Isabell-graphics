@@ -1,0 +1,143 @@
+#include "isabell_pipeline.h"
+#include <string.h>
+
+void isabellDestroyGraphicsPipelineResource(const IsabellGraphicsDevice* device, IsabellGraphicsPipeline* p) {
+    if (!device || !device->handle || !p) return;
+    if (p->pipeline) isabellDestroyPipeline(device->handle, p->pipeline, NULL);
+    if (p->layout) isabellDestroyPipelineLayout(device->handle, p->layout, NULL);
+    if (p->renderPass) isabellDestroyRenderPass(device->handle, p->renderPass, NULL);
+    memset(p, 0, sizeof(*p));
+}
+
+IsabellResult isabellCreateGraphicsPipelineResource(const IsabellGraphicsDevice* device,
+    const IsabellGraphicsPipelineDesc* desc, IsabellGraphicsPipeline* out) {
+    if (!out) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    memset(out, 0, sizeof(*out));
+    if (!device || !device->handle || !desc || !desc->vertexShader || !desc->fragmentShader ||
+        (desc->bindingCount && !desc->bindings) || (desc->attributeCount && !desc->attributes) ||
+        (desc->setLayoutCount && !desc->setLayouts) || (desc->pushConstantCount && !desc->pushConstants))
+        return ISABELL_ERROR_INITIALIZATION_FAILED;
+    IsabellDevice d = device->handle;
+    IsabellAttachmentDescription attachment = {0};
+    attachment.format = desc->colorFormat;
+    attachment.samples = ISABELL_SAMPLE_COUNT_1_BIT;
+    attachment.loadOp = ISABELL_ATTACHMENT_LOAD_OP_CLEAR;
+    attachment.storeOp = ISABELL_ATTACHMENT_STORE_OP_STORE;
+    attachment.stencilLoadOp = ISABELL_ATTACHMENT_LOAD_OP_DONT_CARE;
+    attachment.stencilStoreOp = ISABELL_ATTACHMENT_STORE_OP_DONT_CARE;
+    attachment.initialLayout = ISABELL_IMAGE_LAYOUT_UNDEFINED;
+    attachment.finalLayout = desc->finalLayout;
+    IsabellAttachmentReference ref = {0, ISABELL_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    IsabellSubpassDescription subpass = {0};
+    subpass.pipelineBindPoint = ISABELL_PIPELINE_BIND_POINT_GRAPHICS;
+    subpass.colorAttachmentCount = 1; subpass.pColorAttachments = &ref;
+    IsabellSubpassDependency dep = {0};
+    dep.srcSubpass = ISABELL_SUBPASS_EXTERNAL; dep.dstSubpass = 0;
+    dep.srcStageMask = ISABELL_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dep.dstStageMask = ISABELL_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dep.dstAccessMask = ISABELL_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    IsabellRenderPassCreateInfo rp = {0};
+    rp.sType = ISABELL_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+    rp.attachmentCount = 1; rp.pAttachments = &attachment;
+    rp.subpassCount = 1; rp.pSubpasses = &subpass;
+    rp.dependencyCount = 1; rp.pDependencies = &dep;
+    IsabellResult r = isabellCreateRenderPass(d, &rp, NULL, &out->renderPass);
+    if (r != ISABELL_SUCCESS) { out->renderPass = ISABELL_NULL_HANDLE; goto fail; }
+    IsabellPipelineLayoutCreateInfo layout = {0};
+    layout.sType = ISABELL_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+    layout.setLayoutCount = desc->setLayoutCount; layout.pSetLayouts = desc->setLayouts;
+    layout.pushConstantRangeCount = desc->pushConstantCount; layout.pPushConstantRanges = desc->pushConstants;
+    r = isabellCreatePipelineLayout(d, &layout, NULL, &out->layout);
+    if (r != ISABELL_SUCCESS) { out->layout = ISABELL_NULL_HANDLE; goto fail; }
+    IsabellPipelineShaderStageCreateInfo stages[2] = {{0}, {0}};
+    stages[0].sType = stages[1].sType = ISABELL_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[0].stage = ISABELL_SHADER_STAGE_VERTEX_BIT; stages[0].module = desc->vertexShader;
+    stages[0].pName = desc->vertexEntry ? desc->vertexEntry : "main";
+    stages[1].stage = ISABELL_SHADER_STAGE_FRAGMENT_BIT; stages[1].module = desc->fragmentShader;
+    stages[1].pName = desc->fragmentEntry ? desc->fragmentEntry : "main";
+    IsabellPipelineVertexInputStateCreateInfo vi = {0};
+    vi.sType = ISABELL_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+    vi.vertexBindingDescriptionCount = desc->bindingCount; vi.pVertexBindingDescriptions = desc->bindings;
+    vi.vertexAttributeDescriptionCount = desc->attributeCount; vi.pVertexAttributeDescriptions = desc->attributes;
+    IsabellPipelineInputAssemblyStateCreateInfo ia = {0};
+    ia.sType = ISABELL_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+    ia.topology = ISABELL_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    IsabellPipelineViewportStateCreateInfo vp = {0};
+    vp.sType = ISABELL_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
+    vp.viewportCount = 1; vp.scissorCount = 1;
+    IsabellPipelineRasterizationStateCreateInfo raster = {0};
+    raster.sType = ISABELL_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+    raster.polygonMode = ISABELL_POLYGON_MODE_FILL; raster.lineWidth = 1.0f;
+    raster.cullMode = desc->cullMode; raster.frontFace = desc->frontFace;
+    IsabellPipelineMultisampleStateCreateInfo ms = {0};
+    ms.sType = ISABELL_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+    ms.rasterizationSamples = ISABELL_SAMPLE_COUNT_1_BIT;
+    IsabellPipelineColorBlendAttachmentState blend = {0};
+    blend.colorWriteMask = ISABELL_COLOR_COMPONENT_R_BIT | ISABELL_COLOR_COMPONENT_G_BIT |
+                           ISABELL_COLOR_COMPONENT_B_BIT | ISABELL_COLOR_COMPONENT_A_BIT;
+    IsabellPipelineColorBlendStateCreateInfo cb = {0};
+    cb.sType = ISABELL_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+    cb.attachmentCount = 1; cb.pAttachments = &blend;
+    const IsabellDynamicState states[] = {ISABELL_DYNAMIC_STATE_VIEWPORT, ISABELL_DYNAMIC_STATE_SCISSOR};
+    IsabellPipelineDynamicStateCreateInfo dyn = {0};
+    dyn.sType = ISABELL_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
+    dyn.dynamicStateCount = 2; dyn.pDynamicStates = states;
+    IsabellGraphicsPipelineCreateInfo info = {0};
+    info.sType = ISABELL_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+    info.stageCount = 2; info.pStages = stages;
+    info.pVertexInputState = &vi; info.pInputAssemblyState = &ia; info.pViewportState = &vp;
+    info.pRasterizationState = &raster; info.pMultisampleState = &ms;
+    info.pColorBlendState = &cb; info.pDynamicState = &dyn;
+    info.layout = out->layout; info.renderPass = out->renderPass; info.basePipelineIndex = -1;
+    r = isabellCreateGraphicsPipelines(d, ISABELL_NULL_HANDLE, 1, &info, NULL, &out->pipeline);
+    if (r == ISABELL_SUCCESS) return r;
+fail:
+    isabellDestroyGraphicsPipelineResource(device, out);
+    return r;
+}
+
+IsabellResult isabellCreateColorFramebuffer(const IsabellGraphicsDevice* device,
+    const IsabellGraphicsPipeline* p, IsabellImageView view, uint32_t width, uint32_t height, IsabellFramebuffer* out) {
+    if (!out) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    *out = ISABELL_NULL_HANDLE;
+    if (!device || !device->handle || !p || !p->renderPass || !view || !width || !height)
+        return ISABELL_ERROR_INITIALIZATION_FAILED;
+    IsabellFramebufferCreateInfo info = {0};
+    info.sType = ISABELL_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+    info.renderPass = p->renderPass; info.attachmentCount = 1; info.pAttachments = &view;
+    info.width = width; info.height = height; info.layers = 1;
+    IsabellResult r = isabellCreateFramebuffer(device->handle, &info, NULL, out);
+    if (r != ISABELL_SUCCESS) *out = ISABELL_NULL_HANDLE;
+    return r;
+}
+
+void isabellDestroyColorFramebuffer(const IsabellGraphicsDevice* device, IsabellFramebuffer framebuffer) {
+    if (device && device->handle && framebuffer) isabellDestroyFramebuffer(device->handle, framebuffer, NULL);
+}
+
+void isabellCmdBeginColorPass(IsabellCommandBuffer command, const IsabellGraphicsPipeline* p,
+    IsabellFramebuffer framebuffer, uint32_t width, uint32_t height, const float clear[4]) {
+    if (!command || !p || !p->pipeline || !framebuffer || !width || !height || !clear) return;
+    IsabellClearValue value;
+    memcpy(value.color.float32, clear, sizeof(value.color.float32));
+    IsabellRenderPassBeginInfo begin = {0};
+    begin.sType = ISABELL_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+    begin.renderPass = p->renderPass; begin.framebuffer = framebuffer;
+    begin.renderArea.extent.width = width; begin.renderArea.extent.height = height;
+    begin.clearValueCount = 1; begin.pClearValues = &value;
+    isabellCmdBeginRenderPass(command, &begin, ISABELL_SUBPASS_CONTENTS_INLINE);
+    isabellCmdBindPipeline(command, ISABELL_PIPELINE_BIND_POINT_GRAPHICS, p->pipeline);
+    IsabellViewport viewport = {0, 0, (float)width, (float)height, 0, 1};
+    IsabellRect2D scissor = {{0, 0}, {width, height}};
+    isabellCmdSetViewport(command, 0, 1, &viewport);
+    isabellCmdSetScissor(command, 0, 1, &scissor);
+}
+
+void isabellCmdDrawVertices(IsabellCommandBuffer command, const IsabellGraphicsPipeline* p,
+    uint32_t vertexCount, uint32_t instanceCount) {
+    if (command && p && p->layout) isabellCmdDraw(command, vertexCount, instanceCount, 0, 0);
+}
+
+void isabellCmdEndColorPass(IsabellCommandBuffer command) {
+    if (command) isabellCmdEndRenderPass(command);
+}
