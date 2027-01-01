@@ -1,0 +1,25 @@
+#version 450
+/* Clear the 256 uint bins before dispatch. Bin zero excludes near-black pixels. */
+layout(local_size_x=16,local_size_y=16) in;
+layout(set=0,binding=0) uniform sampler2D hdr;
+layout(std430,set=0,binding=1) buffer Histogram { uint bins[256]; };
+layout(push_constant) uniform Params {
+    float minLog; float maxLog; float key; float minExposure;
+    float maxExposure; float brightenRate; float darkenRate; float dt;
+} pc;
+shared uint localBins[256];
+void main() {
+    uint lane=gl_LocalInvocationIndex;
+    localBins[lane]=0u; barrier();
+    ivec2 p=ivec2(gl_GlobalInvocationID.xy);
+    if (all(lessThan(p,textureSize(hdr,0)))) {
+        vec3 c=max(texelFetch(hdr,p,0).rgb,vec3(0));
+        float lum=dot(c,vec3(0.2126,0.7152,0.0722));
+        uint bin=0u;
+        if (lum>0.000001 && pc.maxLog>pc.minLog)
+            bin=1u+uint(clamp((log2(lum)-pc.minLog)/(pc.maxLog-pc.minLog),0.0,1.0)*254.0);
+        atomicAdd(localBins[bin],1u);
+    }
+    barrier();
+    atomicAdd(bins[lane],localBins[lane]);
+}

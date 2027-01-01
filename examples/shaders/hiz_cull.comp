@@ -1,0 +1,40 @@
+#version 450
+/* Conservative visibility flags for world-space AABBs. Near-plane crossings
+   and incomplete mip coverage stay visible. Vulkan clip depth is [0,1]. */
+layout(local_size_x=64) in;
+struct Bounds { vec4 lo; vec4 hi; };
+layout(std430,set=0,binding=0) readonly buffer Boxes { Bounds boxes[]; };
+layout(std430,set=0,binding=1) writeonly buffer Flags { uint visible[]; };
+layout(set=0,binding=2) uniform sampler2D depthPyramid;
+layout(std140,set=0,binding=3) uniform Camera { mat4 viewProjection; };
+layout(push_constant) uniform Params { uint count; uint levels; uint reversed; float bias; } pc;
+void main() {
+    uint id=gl_GlobalInvocationID.x;
+    if (id>=pc.count) return;
+    visible[id]=1u;
+    if (pc.levels==0u || pc.bias<0.0) return;
+    Bounds b=boxes[id];
+    vec2 lo=vec2(1),hi=vec2(-1);
+    float nearest=pc.reversed!=0u?0.0:1.0;
+    for (int i=0;i<8;i++) {
+        vec3 p=vec3((i&1)!=0?b.hi.x:b.lo.x,(i&2)!=0?b.hi.y:b.lo.y,(i&4)!=0?b.hi.z:b.lo.z);
+        vec4 clip=viewProjection*vec4(p,1);
+        if (clip.w<=0.0 || clip.z<=0.0 || clip.z>=clip.w) return;
+        vec3 ndc=clip.xyz/clip.w;
+        lo=min(lo,ndc.xy); hi=max(hi,ndc.xy);
+        nearest=pc.reversed!=0u?max(nearest,ndc.z):min(nearest,ndc.z);
+    }
+    lo=clamp(lo*0.5+0.5,0.0,1.0); hi=clamp(hi*0.5+0.5,0.0,1.0);
+    vec2 pixels=(hi-lo)*vec2(textureSize(depthPyramid,0));
+    int mip=clamp(int(ceil(log2(max(max(pixels.x,pixels.y),1.0)))),0,min(int(pc.levels),textureQueryLevels(depthPyramid))-1);
+    ivec2 dim=textureSize(depthPyramid,mip);
+    ivec2 a=clamp(ivec2(floor(lo*vec2(dim))),ivec2(0),dim-1);
+    ivec2 z=clamp(ivec2(floor(hi*vec2(dim))),ivec2(0),dim-1);
+    if (any(greaterThan(z-a,ivec2(1)))) return;
+    float farthest=pc.reversed!=0u?1.0:0.0;
+    for (int y=a.y;y<=z.y;y++) for (int x=a.x;x<=z.x;x++) {
+        float d=texelFetch(depthPyramid,ivec2(x,y),mip).r;
+        farthest=pc.reversed!=0u?min(farthest,d):max(farthest,d);
+    }
+    if (pc.reversed!=0u?nearest<farthest-pc.bias:nearest>farthest+pc.bias) visible[id]=0u;
+}

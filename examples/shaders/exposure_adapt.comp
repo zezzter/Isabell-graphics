@@ -1,0 +1,28 @@
+#version 450
+layout(local_size_x=256) in;
+layout(std430,set=0,binding=1) readonly buffer Histogram { uint bins[256]; };
+/* Initialize exposure to 1.0 before first use. Dispatch one workgroup. */
+layout(std430,set=0,binding=2) buffer Exposure { float exposure; };
+layout(push_constant) uniform Params {
+    float minLog; float maxLog; float key; float minExposure;
+    float maxExposure; float brightenRate; float darkenRate; float dt;
+} pc;
+shared float weighted[256];
+shared uint counts[256];
+void main() {
+    uint i=gl_LocalInvocationIndex;
+    counts[i]=i==0u?0u:bins[i];
+    float logLum=pc.minLog+float(i>0u?i-1u:0u)*(pc.maxLog-pc.minLog)/254.0;
+    weighted[i]=logLum*float(counts[i]); barrier();
+    for (uint stride=128u;stride>0u;stride>>=1u) {
+        if (i<stride) { weighted[i]+=weighted[i+stride]; counts[i]+=counts[i+stride]; }
+        barrier();
+    }
+    if (i==0u && counts[0]>0u && pc.maxLog>pc.minLog && pc.minExposure>0.0 &&
+        pc.maxExposure>=pc.minExposure && pc.key>0.0) {
+        float target=clamp(pc.key/exp2(weighted[0]/float(counts[0])),pc.minExposure,pc.maxExposure);
+        float old=clamp(exposure,pc.minExposure,pc.maxExposure);
+        float rate=target>old?pc.brightenRate:pc.darkenRate;
+        exposure=mix(old,target,1.0-exp(-max(rate,0.0)*max(pc.dt,0.0)));
+    }
+}
