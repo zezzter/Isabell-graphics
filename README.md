@@ -25,7 +25,7 @@ The following areas are under consideration for the initial design:
 - Rendering pipelines and presentation
 - Synchronization and error reporting
 
-These are planned capabilities. No implementation or compatibility guarantees are available yet.
+These are design goals. The derived C header is available, while higher-level abstractions remain planned. Compatibility guarantees are not yet defined.
 
 ## Roadmap
 
@@ -35,9 +35,23 @@ These are planned capabilities. No implementation or compatibility guarantees ar
 - [ ] Build a minimal rendering example
 - [ ] Publish initial documentation and developer guidance
 
+## C core header
+
+The [isabell.h](isabell.h) header provides Isabell-prefixed C types, constants, and command aliases derived from Khronos Vulkan-Headers. Loader exports and extension strings retain their Vulkan names for compatibility. See [UPSTREAM.md](UPSTREAM.md) for attribution, scope, and regeneration instructions.
+
+```c
+#include "isabell.h"
+
+IsabellApplicationInfo app = {
+    .sType = ISABELL_STRUCTURE_TYPE_APPLICATION_INFO,
+};
+```
+
+The header requires a compatible Vulkan loader and driver to execute graphics commands. Platform surface headers and C++ bindings are outside the initial core.
+
 ## Getting started
 
-The project is still upcoming. Installation and build instructions will be added when the first usable implementation is ready.
+Include `isabell.h` in a C or C++ project. To run graphics commands, provide a compatible Vulkan loader and driver. Further build instructions will follow as development progresses.
 
 ## Contributing
 
