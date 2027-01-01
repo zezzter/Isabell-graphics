@@ -1,8 +1,10 @@
-# Isabell Graphics
+# Isabell 1.x
 
 **A Vulkan-based graphics API in development.**
 
-Isabell Graphics is an upcoming graphics API designed to provide a clear, modern foundation for rendering. Built on Vulkan, the project aims to bring explicit GPU control together with a more approachable interface for graphics developers.
+**Version series:** Isabell 1.x (planned)
+
+Isabell is an upcoming graphics API designed to provide a clear, modern foundation for rendering. Built on Vulkan, the project aims to bring explicit GPU control together with a more approachable interface for graphics developers.
 
 > **Project status:** Early planning and development. The API is not yet available for production use. Design and feature plans may change.
 
