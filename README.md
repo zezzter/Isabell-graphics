@@ -259,3 +259,27 @@ cmake --build build --target isabell_window_post isabell_window_shadow isabell_s
 ./build/isabell_window_shadow build/shaders/shadow.vert.spv build/shaders/shadow.frag.spv build/shaders/shadow_lit.vert.spv build/shaders/shadow_lit.frag.spv
 ctest --test-dir build --output-on-failure
 ```
+
+## Image graph, visibility and sprites
+
+The optional `<isabell/isabell_image_graph.h>` extends the render graph with
+declared image entry and exit states. It inserts image barriers before passes.
+Callbacks must perform any transitions from their declared entry to exit state.
+The graph handles a single graphics queue and fragment-stage sampling. Supply
+the actual initial state on each recording, or UNDEFINED when discarding
+contents after previous GPU use has completed. Images must not alias.
+The post-processing example demonstrates the image graph.
+
+`<isabell/isabell_visibility.h>` extracts Vulkan clip-space frustum planes,
+tests spheres and AABBs, selects distance-based LODs with hysteresis, and
+records one indexed indirect draw. The cube example accepts `indirect` after
+the frame count to exercise the indirect path. Indirect buffers must contain
+a valid command and have INDIRECT_BUFFER usage.
+
+`<isabell/isabell_sprite.h>` provides regular atlas UVs, time-based animation
+frame selection and a rectangle helper for quad batches. Atlas frames assume a
+regular grid without padding or spacing. Sprite positions are clip coordinates.
+
+The CPU helper tests and the post-processing and indirect cube demos cover
+these paths. GPU graph transitions for buffers, compute sampling, queue-family
+ownership and aliased images remain outside this helper's scope.

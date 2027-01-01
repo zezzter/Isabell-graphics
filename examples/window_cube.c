@@ -1,5 +1,6 @@
 #include "isabell_window.h"
 #include "isabell_scene.h"
+#include "isabell_visibility.h"
 #include "isabell_images.h"
 #include "isabell_resources.h"
 #include <stdio.h>
@@ -51,7 +52,7 @@ typedef struct Cube {
     const IsabellGraphicsDevice* device;
     IsabellPhysicalDevice physical;
     IsabellShaderModule vertex, fragment;
-    IsabellBufferResource vertices, indices;
+    IsabellBufferResource vertices, indices, indirect;
     IsabellGraphicsPipeline pipeline;
     IsabellFramebuffer* frames;
     IsabellImageResource* depths;
@@ -107,7 +108,8 @@ static IsabellResult record_cube(IsabellCommandBuffer cmd, uint32_t index, void*
     isabellCmdBeginColorPass(cmd,&c->pipeline,c->frames[index],images.extent.width,images.extent.height,clear);
     isabellCmdBindMesh(cmd,c->vertices.buffer,0,c->indices.buffer,0,ISABELL_INDEX_TYPE_UINT16);
     isabellCmdSceneConstants(cmd,&c->pipeline,&mvp,&model);
-    isabellCmdDrawIndexedMesh(cmd,36);
+    if (c->indirect.buffer) isabellCmdDrawIndexedIndirectOne(cmd,c->indirect.buffer,0);
+    else isabellCmdDrawIndexedMesh(cmd,36);
     isabellCmdEndColorPass(cmd);
     c->angle += 0.012f;
     return ISABELL_SUCCESS;
@@ -221,6 +223,10 @@ int main(int argc,char** argv) {
         ISABELL_BUFFER_USAGE_VERTEX_BUFFER_BIT,vertices,&c.vertices);
     if (r==ISABELL_SUCCESS) r=isabellCreateBufferResource(c.physical,c.device,sizeof(indices),
         ISABELL_BUFFER_USAGE_INDEX_BUFFER_BIT,indices,&c.indices);
+    if (r==ISABELL_SUCCESS && argc>4 && strcmp(argv[4],"indirect")==0) {
+        IsabellDrawIndexedIndirectCommand draw={36,1,0,0,0};
+        r=isabellCreateBufferResource(c.physical,c.device,sizeof(draw),ISABELL_BUFFER_USAGE_INDIRECT_BUFFER_BIT,&draw,&c.indirect);
+    }
     isabellSetWindowImagesRelease(c.window,release_frames,&c);
     Telemetry telemetry={0};
     if (c.device) telemetry_init(&telemetry,c.physical);
@@ -235,6 +241,7 @@ int main(int argc,char** argv) {
     if (c.device) {
         isabellDeviceWaitIdle(c.device->handle);
         isabellDestroyBufferResource(c.device,&c.vertices); isabellDestroyBufferResource(c.device,&c.indices);
+        isabellDestroyBufferResource(c.device,&c.indirect);
         isabellReleaseShader(c.device,c.vertex); isabellReleaseShader(c.device,c.fragment);
     }
     isabellDestroyWindow(c.window);

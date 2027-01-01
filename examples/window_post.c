@@ -1,6 +1,7 @@
 #include "isabell_window.h"
 #include "isabell_render.h"
 #include "isabell_graph.h"
+#include "isabell_image_graph.h"
 #include "isabell_resources.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,8 +22,9 @@ typedef struct PostDemo {
     IsabellSampler sampler;
     PostFrame* frames;
     uint32_t count, index, width, height;
-    IsabellRenderGraph graph;
-    IsabellGraphPass passes[2];
+    IsabellImageGraph graph;
+    IsabellImagePass passes[2];
+    IsabellGraphImageUse uses[2];
 } PostDemo;
 
 static void release_frames(void* data) {
@@ -105,7 +107,12 @@ static IsabellResult record_post(IsabellCommandBuffer cmd,uint32_t index,void* d
         }
         isabellCmdBeginGpuTimer(cmd,&f->timer); f->timerUsed=1;
     }
-    r=isabellRecordRenderGraph(cmd,&d->graph,d->passes);
+    IsabellGraphImage image={0};
+    image.image=f->target.color.image;
+    image.range.aspectMask=ISABELL_IMAGE_ASPECT_COLOR_BIT;
+    image.range.levelCount=image.range.layerCount=1;
+    image.initialState=ISABELL_GRAPH_UNDEFINED;
+    r=isabellRecordImageGraph(cmd,&d->graph,d->passes,&image);
     if (f->timer.pool) isabellCmdEndGpuTimer(cmd,&f->timer);
     return r;
 }
@@ -135,9 +142,11 @@ int main(int argc,char** argv) {
     if (r==ISABELL_SUCCESS) { d.device=images.device; d.physical=images.physical; }
     for (int i=0;i<4 && r==ISABELL_SUCCESS;i++) r=load_shader(d.device,argv[i+1],&d.shaders[i]);
     if (r==ISABELL_SUCCESS) r=isabellCreateSamplerResource(d.device,ISABELL_FILTER_LINEAR,&d.sampler);
-    d.passes[0]=(IsabellGraphPass){0,scene_pass,&d};
-    d.passes[1]=(IsabellGraphPass){1,post_pass,&d};
-    if (r==ISABELL_SUCCESS) r=isabellCompileRenderGraph(d.passes,2,&d.graph);
+    d.uses[0]=(IsabellGraphImageUse){0,ISABELL_GRAPH_COLOR,ISABELL_GRAPH_SAMPLED};
+    d.uses[1]=(IsabellGraphImageUse){0,ISABELL_GRAPH_SAMPLED,ISABELL_GRAPH_SAMPLED};
+    d.passes[0]=(IsabellImagePass){{0,scene_pass,&d},1,&d.uses[0]};
+    d.passes[1]=(IsabellImagePass){{1,post_pass,&d},1,&d.uses[1]};
+    if (r==ISABELL_SUCCESS) r=isabellCompileImageGraph(d.passes,2,1,&d.graph);
     isabellSetWindowImagesRelease(d.window,release_frames,&d);
     unsigned limit=argc>5?(unsigned)strtoul(argv[5],NULL,10):0, frames=0;
     while (r==ISABELL_SUCCESS && isabellPollWindow(d.window)) {
