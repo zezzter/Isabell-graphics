@@ -43,6 +43,11 @@ IsabellResult isabellQueueBufferUpload(IsabellUploadQueue* q,IsabellBuffer dst,
 IsabellResult isabellQueueImageUpload(IsabellUploadQueue* q,IsabellImage image,
     uint32_t w,uint32_t h,const void* data,size_t bytes,IsabellImageLayout oldLayout,
     IsabellPipelineStageFlags oldStage,IsabellAccessFlags oldAccess) {
+    return isabellQueueImageMipUpload(q,image,0,w,h,data,bytes,oldLayout,oldStage,oldAccess);
+}
+IsabellResult isabellQueueImageMipUpload(IsabellUploadQueue* q,IsabellImage image,uint32_t mip,
+    uint32_t w,uint32_t h,const void* data,size_t bytes,IsabellImageLayout oldLayout,
+    IsabellPipelineStageFlags oldStage,IsabellAccessFlags oldAccess) {
     if (!q || !image || !w || !h || !data || w>SIZE_MAX/4/h || bytes!=(size_t)w*h*4 ||
         bytes>q->capacity || !oldStage) return ISABELL_ERROR_INITIALIZATION_FAILED;
     IsabellCommandBuffer cmd; uint32_t slot;
@@ -60,11 +65,11 @@ IsabellResult isabellQueueImageUpload(IsabellUploadQueue* q,IsabellImage image,
     b.oldLayout=oldLayout; b.newLayout=ISABELL_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     b.srcQueueFamilyIndex=b.dstQueueFamilyIndex=ISABELL_QUEUE_FAMILY_IGNORED;
     b.image=image; b.subresourceRange.aspectMask=ISABELL_IMAGE_ASPECT_COLOR_BIT;
-    b.subresourceRange.levelCount=1; b.subresourceRange.layerCount=1;
+    b.subresourceRange.baseMipLevel=mip; b.subresourceRange.levelCount=1; b.subresourceRange.layerCount=1;
     isabellCmdPipelineBarrier(cmd,oldStage,ISABELL_PIPELINE_STAGE_TRANSFER_BIT,0,0,NULL,0,NULL,1,&b);
     IsabellBufferImageCopy copy={0}; copy.bufferOffset=upload.offset;
     copy.imageSubresource.aspectMask=ISABELL_IMAGE_ASPECT_COLOR_BIT;
-    copy.imageSubresource.layerCount=1; copy.imageExtent=(IsabellExtent3D){w,h,1};
+    copy.imageSubresource.mipLevel=mip; copy.imageSubresource.layerCount=1; copy.imageExtent=(IsabellExtent3D){w,h,1};
     isabellCmdCopyBufferToImage(cmd,upload.buffer,image,ISABELL_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
     b.srcAccessMask=ISABELL_ACCESS_TRANSFER_WRITE_BIT; b.dstAccessMask=ISABELL_ACCESS_SHADER_READ_BIT;
     b.oldLayout=ISABELL_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; b.newLayout=ISABELL_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;

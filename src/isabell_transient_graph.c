@@ -8,6 +8,7 @@ struct IsabellTransientGraph {
     IsabellGraphImageUse uses[64][64];
     IsabellGraphImage images[64];
     IsabellImageResource resources[64];
+    IsabellImageArena arena;
     uint32_t map[64],logicalCount,slots;
     IsabellDeviceSize bytes;
 };
@@ -16,7 +17,7 @@ static int compatible(IsabellTransientImageDesc a,IsabellTransientImageDesc b) {
 }
 void isabellDestroyTransientGraph(IsabellTransientGraph* g) {
     if (!g) return;
-    for (uint32_t i=0;i<g->slots;i++) isabellDestroyImageResource(&g->device,&g->resources[i]);
+    isabellDestroyImageArena(&g->device,g->resources,g->slots,&g->arena);
     free(g);
 }
 IsabellResult isabellCreateTransientGraph(IsabellPhysicalDevice p,const IsabellGraphicsDevice* d,
@@ -73,15 +74,28 @@ IsabellResult isabellCreateTransientGraph(IsabellPhysicalDevice p,const IsabellG
         slotLast[slot]=last[i]; g->map[i]=slot;
     }
     for (uint32_t i=0;i<ni;i++) if (first[i]==UINT32_MAX) goto invalid;
-    for (uint32_t i=0;i<g->slots;i++) {
-        IsabellResult r=isabellCreateRenderImage(p,d,slotDesc[i].width,slotDesc[i].height,slotDesc[i].format,&g->resources[i]);
-        if (r!=ISABELL_SUCCESS) { isabellDestroyTransientGraph(g); return r; }
-        IsabellMemoryRequirements req;
-        isabellGetImageMemoryRequirements(d->handle,g->resources[i].image,&req);
-        if (UINT64_MAX-g->bytes<req.size || (limit && (g->bytes>limit || req.size>limit-g->bytes))) {
-            isabellDestroyTransientGraph(g); return ISABELL_ERROR_OUT_OF_DEVICE_MEMORY;
+    IsabellRenderImageSpec specs[64];
+    for (uint32_t i=0;i<g->slots;i++)
+        specs[i]=(IsabellRenderImageSpec){slotDesc[i].width,slotDesc[i].height,slotDesc[i].format};
+    IsabellResult arenaResult=isabellCreateImageArena(p,d,specs,g->slots,limit,g->resources,&g->arena);
+    if (arenaResult!=ISABELL_SUCCESS) {
+        /* Some formats do not share a memory type. Preserve the individual
+           allocation path on devices with incompatible requirements. */
+        if (arenaResult!=ISABELL_ERROR_FEATURE_NOT_PRESENT) {
+            isabellDestroyTransientGraph(g); return arenaResult;
         }
-        g->bytes+=req.size;
+        for (uint32_t i=0;i<g->slots;i++) {
+            IsabellResult r=isabellCreateRenderImage(p,d,slotDesc[i].width,slotDesc[i].height,slotDesc[i].format,&g->resources[i]);
+            if (r!=ISABELL_SUCCESS) { isabellDestroyTransientGraph(g); return r; }
+            IsabellMemoryRequirements req;
+            isabellGetImageMemoryRequirements(d->handle,g->resources[i].image,&req);
+            if (UINT64_MAX-g->bytes<req.size || (limit && (g->bytes>limit || req.size>limit-g->bytes))) {
+                isabellDestroyTransientGraph(g); return ISABELL_ERROR_OUT_OF_DEVICE_MEMORY;
+            }
+            g->bytes+=req.size;
+        }
+    } else g->bytes=g->arena.bytes;
+    for (uint32_t i=0;i<g->slots;i++) {
         g->images[i].image=g->resources[i].image;
         g->images[i].range.aspectMask=ISABELL_IMAGE_ASPECT_COLOR_BIT;
         g->images[i].range.levelCount=1; g->images[i].range.layerCount=1;

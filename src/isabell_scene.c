@@ -5,6 +5,30 @@ IsabellMat4 isabellMatIdentity(void) {
     IsabellMat4 r = {{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1}};
     return r;
 }
+int isabellMatInverse(const IsabellMat4* m,IsabellMat4* out) {
+    if (!m || !out) return 0;
+    double a[4][8];
+    for (int r=0;r<4;r++) for (int c=0;c<4;c++) {
+        if (!isfinite(m->m[c*4+r])) return 0;
+        a[r][c]=m->m[c*4+r]; a[r][c+4]=(r==c);
+    }
+    for (int c=0;c<4;c++) {
+        int pivot=c;
+        for (int r=c+1;r<4;r++) if (fabs(a[r][c])>fabs(a[pivot][c])) pivot=r;
+        if (fabs(a[pivot][c])<1e-15) return 0;
+        if (pivot!=c) for (int k=0;k<8;k++) { double t=a[c][k]; a[c][k]=a[pivot][k]; a[pivot][k]=t; }
+        double d=a[c][c]; for (int k=0;k<8;k++) a[c][k]/=d;
+        for (int r=0;r<4;r++) if (r!=c) {
+            double f=a[r][c]; for (int k=0;k<8;k++) a[r][k]-=f*a[c][k];
+        }
+    }
+    IsabellMat4 result;
+    for (int c=0;c<4;c++) for (int r=0;r<4;r++) {
+        result.m[c*4+r]=(float)a[r][c+4];
+        if (!isfinite(result.m[c*4+r])) return 0;
+    }
+    *out=result; return 1;
+}
 IsabellMat4 isabellMatMultiply(IsabellMat4 a, IsabellMat4 b) {
     IsabellMat4 r = {{0}};
     for (int c=0;c<4;c++) for (int row=0;row<4;row++)

@@ -18,7 +18,17 @@ struct IsabellBufferPool {
     uint64_t nextId;
     IsabellDeviceSize capacity,allocationBytes;
     Block* blocks;
+    Block* recycled;
 };
+static Block* acquire_block(IsabellBufferPool* p) {
+    Block* b=p->recycled;
+    if (b) { p->recycled=b->next; memset(b,0,sizeof(*b)); return b; }
+    return calloc(1,sizeof(*b));
+}
+static void recycle_block(IsabellBufferPool* p,Block* b) {
+    if (!b) return;
+    b->next=p->recycled; p->recycled=b;
+}
 
 void isabellDestroyBufferPool(IsabellBufferPool* p) {
     if (!p) return;
@@ -26,6 +36,8 @@ void isabellDestroyBufferPool(IsabellBufferPool* p) {
     if (p->buffer) isabellDestroyBuffer(p->device,p->buffer,NULL);
     if (p->memory) isabellFreeMemory(p->device,p->memory,NULL);
     Block* b=p->blocks;
+    while (b) { Block* next=b->next; free(b); b=next; }
+    b=p->recycled;
     while (b) { Block* next=b->next; free(b); b=next; }
     free(p);
 }
@@ -114,10 +126,10 @@ IsabellResult isabellAllocatePoolSlice(IsabellBufferPool* p, IsabellDeviceSize s
         if (pad>b->size || size>b->size-pad) continue;
         IsabellDeviceSize tail=b->size-pad-size;
         Block *prefix=NULL,*suffix=NULL;
-        if (pad) { prefix=calloc(1,sizeof(*prefix)); if (!prefix) return ISABELL_ERROR_OUT_OF_HOST_MEMORY; }
+        if (pad) { prefix=acquire_block(p); if (!prefix) return ISABELL_ERROR_OUT_OF_HOST_MEMORY; }
         if (tail) {
-            suffix=calloc(1,sizeof(*suffix));
-            if (!suffix) { free(prefix); return ISABELL_ERROR_OUT_OF_HOST_MEMORY; }
+            suffix=acquire_block(p);
+            if (!suffix) { recycle_block(p,prefix); return ISABELL_ERROR_OUT_OF_HOST_MEMORY; }
         }
         if (prefix) {
             prefix->offset=b->offset; prefix->size=pad; prefix->prev=b->prev; prefix->next=b;
@@ -132,19 +144,19 @@ IsabellResult isabellAllocatePoolSlice(IsabellBufferPool* p, IsabellDeviceSize s
     }
     return ISABELL_ERROR_OUT_OF_DEVICE_MEMORY;
 }
-static void merge_next(Block* b) {
+static void merge_next(IsabellBufferPool* p,Block* b) {
     Block* n=b->next;
     b->size+=n->size; b->next=n->next;
     if (b->next) b->next->prev=b;
-    free(n);
+    recycle_block(p,n);
 }
 int isabellReleasePoolSlice(IsabellBufferPool* p, IsabellBufferSlice* slice) {
     if (!p || !slice || !slice->id) return 0;
     for (Block* b=p->blocks;b;b=b->next) {
         if (b->id!=slice->id || b->offset!=slice->offset || b->size!=slice->size) continue;
         b->id=0;
-        if (b->next && !b->next->id) merge_next(b);
-        if (b->prev && !b->prev->id) merge_next(b->prev);
+        if (b->next && !b->next->id) merge_next(p,b);
+        if (b->prev && !b->prev->id) merge_next(p,b->prev);
         memset(slice,0,sizeof(*slice)); return 1;
     }
     return 0;

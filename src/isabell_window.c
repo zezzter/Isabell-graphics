@@ -280,10 +280,11 @@ int isabellWaitWindowEvents(IsabellWindow* w,int timeoutMs) {
     return isabellPollWindow(w);
 }
 
-static IsabellResult present_frame(IsabellWindow* w, const float color[4], IsabellWindowRecord record, void* data) {
+static IsabellResult present_frame(IsabellWindow* w, const float color[4], IsabellWindowRecord record, void* data,int poll) {
     if (!w || (!color && !record) || w->failed) return ISABELL_ERROR_INITIALIZATION_FAILED;
     IsabellDevice d = w->device.handle;
     if (w->recreate) {
+        if (poll) return ISABELL_ERROR_OUT_OF_DATE_KHR;
         int x, y; SDL_Vulkan_GetDrawableSize(w->window, &x, &y);
         if (x <= 0 || y <= 0) return ISABELL_ERROR_OUT_OF_DATE_KHR;
         IsabellResult r = isabellDeviceWaitIdle(d);
@@ -295,10 +296,20 @@ static IsabellResult present_frame(IsabellWindow* w, const float color[4], Isabe
     }
     uint32_t frame = w->frame;
     IsabellCommands* commands = &w->commands[frame];
-    IsabellResult r = isabellWaitForFences(d, 1, &w->fence[frame], ISABELL_TRUE, UINT64_MAX);
+    IsabellResult r = isabellWaitForFences(d, 1, &w->fence[frame], ISABELL_TRUE, poll?0:UINT64_MAX);
+    if (poll && r==ISABELL_TIMEOUT) return ISABELL_NOT_READY;
     if (r != ISABELL_SUCCESS) return r;
+    /* Check all image fences before acquiring. An acquired image cannot
+       simply be abandoned when its previous work is still pending. */
+    if (poll) for (uint32_t i=0;i<w->imageCount;i++) {
+        if (!w->imageFences[i]) continue;
+        r=isabellWaitForFences(d,1,&w->imageFences[i],ISABELL_TRUE,0);
+        if (r==ISABELL_TIMEOUT) return ISABELL_NOT_READY;
+        if (r!=ISABELL_SUCCESS) return r;
+    }
     uint32_t index = 0;
-    r = isabellAcquireNextImageKHR(d, w->swapchain, UINT64_MAX, w->acquired[frame], ISABELL_NULL_HANDLE, &index);
+    r = isabellAcquireNextImageKHR(d, w->swapchain, poll?0:UINT64_MAX, w->acquired[frame], ISABELL_NULL_HANDLE, &index);
+    if (poll && r==ISABELL_TIMEOUT) return ISABELL_NOT_READY;
     if (r == ISABELL_ERROR_OUT_OF_DATE_KHR) { w->recreate = 1; return r; }
     if (r != ISABELL_SUCCESS && r != ISABELL_SUBOPTIMAL_KHR) return r;
     if (r == ISABELL_SUBOPTIMAL_KHR) w->recreate = 1;
@@ -361,8 +372,12 @@ failed:
 }
 
 IsabellResult isabellPresentClear(IsabellWindow* w, const float color[4]) {
-    return present_frame(w, color, NULL, NULL);
+    return present_frame(w, color, NULL, NULL,0);
 }
 IsabellResult isabellPresentRecorded(IsabellWindow* w, IsabellWindowRecord record, void* data) {
-    return present_frame(w, NULL, record, data);
+    return present_frame(w, NULL, record, data,0);
+}
+
+IsabellResult isabellTryPresentRecorded(IsabellWindow* w,IsabellWindowRecord record,void* data) {
+    return present_frame(w,NULL,record,data,1);
 }

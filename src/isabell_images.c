@@ -66,6 +66,20 @@ IsabellResult isabellCreateDepthImage(IsabellPhysicalDevice physical, const Isab
         ISABELL_IMAGE_ASPECT_DEPTH_BIT, 1, ISABELL_SAMPLE_COUNT_1_BIT, out);
 }
 
+IsabellResult isabellCreateSampledDepthImage(IsabellPhysicalDevice p,const IsabellGraphicsDevice* d,
+    uint32_t w,uint32_t h,IsabellFormat format,IsabellImageResource* out) {
+    if (!out) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    memset(out,0,sizeof(*out));
+    if (!p || (format!=ISABELL_FORMAT_D16_UNORM && format!=ISABELL_FORMAT_D32_SFLOAT))
+        return ISABELL_ERROR_FORMAT_NOT_SUPPORTED;
+    IsabellFormatProperties props;
+    isabellGetPhysicalDeviceFormatProperties(p,format,&props);
+    IsabellFormatFeatureFlags need=ISABELL_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT|ISABELL_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+    if ((props.optimalTilingFeatures&need)!=need) return ISABELL_ERROR_FORMAT_NOT_SUPPORTED;
+    return create_image(p,d,w,h,format,ISABELL_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT|ISABELL_IMAGE_USAGE_SAMPLED_BIT,
+        ISABELL_IMAGE_ASPECT_DEPTH_BIT,1,ISABELL_SAMPLE_COUNT_1_BIT,out);
+}
+
 IsabellResult isabellCreateRenderImage(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* d,
     uint32_t width, uint32_t height, IsabellFormat format, IsabellImageResource* out) {
     if (!out) return ISABELL_ERROR_INITIALIZATION_FAILED;
@@ -356,4 +370,81 @@ IsabellResult isabellStreamNextMip(IsabellPhysicalDevice p,const IsabellGraphics
     if (r!=ISABELL_SUCCESS) return r;
     if (t->image.view) isabellDestroyImageView(d->handle,t->image.view,NULL);
     t->image.view=replacement; t->firstResident=level; return r;
+}
+
+void isabellDestroyImageArena(const IsabellGraphicsDevice* d,IsabellImageResource* images,
+    uint32_t count,IsabellImageArena* arena) {
+    if (!d || !d->handle || !arena) return;
+    if (images) for (uint32_t i=0;i<count;i++) isabellDestroyImageResource(d,&images[i]);
+    if (arena->memory) isabellFreeMemory(d->handle,arena->memory,NULL);
+    memset(arena,0,sizeof(*arena));
+}
+IsabellResult isabellCreateImageArena(IsabellPhysicalDevice p,const IsabellGraphicsDevice* d,
+    const IsabellRenderImageSpec* specs,uint32_t count,IsabellDeviceSize limit,
+    IsabellImageResource* images,IsabellImageArena* arena) {
+    if (!arena || !images || !count || count>64) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    memset(arena,0,sizeof(*arena)); memset(images,0,count*sizeof(*images));
+    if (!p || !d || !d->handle || !specs) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    IsabellDeviceSize offsets[64],total=0;
+    uint32_t types=UINT32_MAX;
+    IsabellResult r=ISABELL_SUCCESS;
+    for (uint32_t i=0;i<count;i++) {
+        if (!specs[i].width || !specs[i].height || specs[i].format==ISABELL_FORMAT_UNDEFINED) {
+            r=ISABELL_ERROR_INITIALIZATION_FAILED; goto fail;
+        }
+        IsabellFormatProperties props;
+        isabellGetPhysicalDeviceFormatProperties(p,specs[i].format,&props);
+        IsabellFormatFeatureFlags need=ISABELL_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT|ISABELL_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+        if ((props.optimalTilingFeatures&need)!=need) { r=ISABELL_ERROR_FORMAT_NOT_SUPPORTED; goto fail; }
+        IsabellImageCreateInfo info={0};
+        info.sType=ISABELL_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+        info.imageType=ISABELL_IMAGE_TYPE_2D; info.format=specs[i].format;
+        info.extent=(IsabellExtent3D){specs[i].width,specs[i].height,1};
+        info.mipLevels=info.arrayLayers=1; info.samples=ISABELL_SAMPLE_COUNT_1_BIT;
+        info.tiling=ISABELL_IMAGE_TILING_OPTIMAL;
+        info.usage=ISABELL_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|ISABELL_IMAGE_USAGE_SAMPLED_BIT|ISABELL_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        info.sharingMode=ISABELL_SHARING_MODE_EXCLUSIVE;
+        r=isabellCreateImage(d->handle,&info,NULL,&images[i].image);
+        if (r!=ISABELL_SUCCESS) { images[i].image=ISABELL_NULL_HANDLE; goto fail; }
+        IsabellMemoryRequirements req;
+        isabellGetImageMemoryRequirements(d->handle,images[i].image,&req);
+        if (!req.alignment) { r=ISABELL_ERROR_INITIALIZATION_FAILED; goto fail; }
+        IsabellDeviceSize pad=(req.alignment-total%req.alignment)%req.alignment;
+        if (pad>UINT64_MAX-total || req.size>UINT64_MAX-total-pad) { r=ISABELL_ERROR_OUT_OF_DEVICE_MEMORY; goto fail; }
+        offsets[i]=total+pad; total=offsets[i]+req.size; types&=req.memoryTypeBits;
+        if (limit && total>limit) { r=ISABELL_ERROR_OUT_OF_DEVICE_MEMORY; goto fail; }
+    }
+    IsabellPhysicalDeviceMemoryProperties props;
+    isabellGetPhysicalDeviceMemoryProperties(p,&props);
+    uint32_t type=UINT32_MAX;
+    for (uint32_t i=0;i<props.memoryTypeCount;i++)
+        if ((types&(1u<<i)) && (props.memoryTypes[i].propertyFlags&ISABELL_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) { type=i; break; }
+    if (type==UINT32_MAX) { r=ISABELL_ERROR_FEATURE_NOT_PRESENT; goto fail; }
+    IsabellMemoryAllocateInfo alloc={0}; alloc.sType=ISABELL_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    alloc.allocationSize=total; alloc.memoryTypeIndex=type;
+    r=isabellAllocateMemory(d->handle,&alloc,NULL,&arena->memory);
+    if (r!=ISABELL_SUCCESS) { arena->memory=ISABELL_NULL_HANDLE; goto fail; }
+    arena->bytes=total;
+    for (uint32_t i=0;i<count;i++) {
+        r=isabellBindImageMemory(d->handle,images[i].image,arena->memory,offsets[i]);
+        if (r!=ISABELL_SUCCESS) goto fail;
+        IsabellImageViewCreateInfo view={0}; view.sType=ISABELL_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+        view.image=images[i].image; view.viewType=ISABELL_IMAGE_VIEW_TYPE_2D; view.format=specs[i].format;
+        view.subresourceRange.aspectMask=ISABELL_IMAGE_ASPECT_COLOR_BIT;
+        view.subresourceRange.levelCount=view.subresourceRange.layerCount=1;
+        r=isabellCreateImageView(d->handle,&view,NULL,&images[i].view);
+        if (r!=ISABELL_SUCCESS) { images[i].view=ISABELL_NULL_HANDLE; goto fail; }
+    }
+    return ISABELL_SUCCESS;
+fail:
+    isabellDestroyImageArena(d,images,count,arena); return r;
+}
+
+uint32_t isabellPlanStreamMip(uint32_t w,uint32_t h,uint32_t levels,uint32_t requested,uint64_t budget) {
+    if (!w || !h || !levels || levels>isabellMipLevelCount(w,h) || requested>=levels) return levels;
+    for (uint32_t i=0;i<levels;i++) {
+        if (i>=requested && (uint64_t)w<=UINT64_MAX/4/h && (uint64_t)w*h*4<=budget) return i;
+        if (w>1) w>>=1; if (h>1) h>>=1;
+    }
+    return levels;
 }

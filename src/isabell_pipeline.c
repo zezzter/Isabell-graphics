@@ -51,11 +51,12 @@ IsabellResult isabellCreateGraphicsPipelineResource(const IsabellGraphicsDevice*
         attachments[colors].format = desc->depthFormat;
         attachments[colors].samples = samples;
         attachments[colors].loadOp = ISABELL_ATTACHMENT_LOAD_OP_CLEAR;
-        attachments[colors].storeOp = ISABELL_ATTACHMENT_STORE_OP_DONT_CARE;
+        attachments[colors].storeOp = desc->sampledDepth ? ISABELL_ATTACHMENT_STORE_OP_STORE : ISABELL_ATTACHMENT_STORE_OP_DONT_CARE;
         attachments[colors].stencilLoadOp = ISABELL_ATTACHMENT_LOAD_OP_DONT_CARE;
         attachments[colors].stencilStoreOp = ISABELL_ATTACHMENT_STORE_OP_DONT_CARE;
         attachments[colors].initialLayout = ISABELL_IMAGE_LAYOUT_UNDEFINED;
-        attachments[colors].finalLayout = ISABELL_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        attachments[colors].finalLayout = desc->sampledDepth ? ISABELL_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL :
+            ISABELL_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         subpass.pDepthStencilAttachment = &depthRef;
     }
     int resolve=samples!=ISABELL_SAMPLE_COUNT_1_BIT;
@@ -88,11 +89,22 @@ IsabellResult isabellCreateGraphicsPipelineResource(const IsabellGraphicsDevice*
         deps[1].dstStageMask = ISABELL_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
         deps[1].dstAccessMask = ISABELL_ACCESS_SHADER_READ_BIT;
     }
+    if (depth && desc->sampledDepth) {
+        /* Depth may be sampled after this pass even if color is presented. */
+        deps[0].srcStageMask |= ISABELL_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+        deps[0].srcAccessMask |= ISABELL_ACCESS_SHADER_READ_BIT;
+        deps[1].srcSubpass=0; deps[1].dstSubpass=ISABELL_SUBPASS_EXTERNAL;
+        deps[1].srcStageMask=ISABELL_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT|ISABELL_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT|
+            ISABELL_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+        deps[1].srcAccessMask=ISABELL_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT|ISABELL_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        deps[1].dstStageMask=ISABELL_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+        deps[1].dstAccessMask=ISABELL_ACCESS_SHADER_READ_BIT;
+    }
     IsabellRenderPassCreateInfo rp = {0};
     rp.sType = ISABELL_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
     rp.attachmentCount = colors+(depth?1:0)+(resolve?1:0); rp.pAttachments = attachments;
     rp.subpassCount = 1; rp.pSubpasses = &subpass;
-    rp.dependencyCount = desc->finalLayout == ISABELL_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ? 2 : 1; rp.pDependencies = deps;
+    rp.dependencyCount = (desc->finalLayout == ISABELL_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL || (depth && desc->sampledDepth)) ? 2 : 1; rp.pDependencies = deps;
     IsabellResult r = isabellCreateRenderPass(d, &rp, NULL, &out->renderPass);
     if (r != ISABELL_SUCCESS) { out->renderPass = ISABELL_NULL_HANDLE; goto fail; }
     IsabellPipelineLayoutCreateInfo layout = {0};
