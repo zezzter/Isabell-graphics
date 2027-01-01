@@ -35,14 +35,27 @@ int isabellFrustumIntersectsSphere(const IsabellFrustum* f,IsabellVec3 c,float r
     }
     return 1;
 }
-uint32_t isabellSelectLod(float distance,const float* thresholds,uint32_t count,uint32_t prev,float h) {
-    if (!count || !thresholds || !isfinite(distance) || !isfinite(h) || h<0 || h>0.49f) return 0;
+int isabellPrepareLodTable(const float* thresholds,uint32_t count,float h,IsabellLodTable* out) {
+    if (!out) return 0;
+    *out=(IsabellLodTable){0};
+    if (!count || !thresholds || !isfinite(h) || h<0 || h>0.49f) return 0;
     for (uint32_t i=0;i<count-1;i++)
         if (!(thresholds[i]>0) || (i && thresholds[i]<=thresholds[i-1])) return 0;
-    uint32_t lod=prev<count?prev:0;
+    *out=(IsabellLodTable){thresholds,count,h}; return 1;
+}
+uint32_t isabellSelectPreparedLod(const IsabellLodTable* table,float distance,uint32_t prev) {
+    if (!table || !table->thresholds || !table->levelCount || !isfinite(distance)) return 0;
+    uint32_t count=table->levelCount, lod=prev<count?prev:0;
+    const float* thresholds=table->thresholds;
+    float h=table->hysteresis;
     while (lod+1<count && distance>thresholds[lod]*(1+h)) ++lod;
     while (lod>0 && distance<thresholds[lod-1]*(1-h)) --lod;
     return lod;
+}
+uint32_t isabellSelectLod(float distance,const float* thresholds,uint32_t count,uint32_t prev,float h) {
+    IsabellLodTable table;
+    if (!isabellPrepareLodTable(thresholds,count,h,&table)) return 0;
+    return isabellSelectPreparedLod(&table,distance,prev);
 }
 void isabellCmdDrawIndexedIndirectOne(IsabellCommandBuffer cmd,IsabellBuffer buffer,IsabellDeviceSize offset) {
     if (cmd && buffer && offset%4==0)

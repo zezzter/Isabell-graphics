@@ -13,6 +13,15 @@ int isabellFrustumIntersectsAabb(const IsabellFrustum* frustum,const IsabellAabb
 int isabellFrustumIntersectsSphere(const IsabellFrustum* frustum,IsabellVec3 center,float radius);
 /* thresholds has levelCount-1 increasing positive distances. Hysteresis is [0,0.49]. */
 uint32_t isabellSelectLod(float distance,const float* thresholds,uint32_t levelCount,uint32_t previous,float hysteresis);
+/* Prepare once when thresholds change. The caller retains the array and must
+   keep it unchanged while the table is used. */
+typedef struct IsabellLodTable {
+    const float* thresholds;
+    uint32_t levelCount;
+    float hysteresis;
+} IsabellLodTable;
+int isabellPrepareLodTable(const float* thresholds,uint32_t levelCount,float hysteresis,IsabellLodTable* out);
+uint32_t isabellSelectPreparedLod(const IsabellLodTable* table,float distance,uint32_t previous);
 /* One indexed indirect command. Buffer requires INDIRECT_BUFFER usage. */
 void isabellCmdDrawIndexedIndirectOne(IsabellCommandBuffer cmd,IsabellBuffer buffer,IsabellDeviceSize offset);
 #ifdef __cplusplus

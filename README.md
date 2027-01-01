@@ -450,3 +450,22 @@ cmake --build build --target isabell_gpu_visibility_test isabell_shaders
 ./build/isabell_gpu_visibility_test build/shaders/motion.vert.spv build/shaders/motion.frag.spv
 ctest --test-dir build --output-on-failure
 ```
+
+## Small CPU optimizations
+
+For repeated LOD selection, prepare an `IsabellLodTable` with
+`isabellPrepareLodTable` and call `isabellSelectPreparedLod` per object.
+The threshold array must remain alive and unchanged until the table is replaced.
+The original `isabellSelectLod` remains available for one-off calls.
+
+Small occlusion readbacks now use stack storage for up to 128 queries, avoiding
+a heap allocation per read. Larger batches use heap storage as before.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target isabell_lod_benchmark
+./build/isabell_lod_benchmark
+```
+
+The benchmark compares two million CPU LOD selections and checks their
+checksums. Results depend on the compiler, CPU and distance distribution.

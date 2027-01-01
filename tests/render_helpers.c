@@ -28,6 +28,14 @@ int main(void) {
     if (!isabellFrustumIntersectsAabb(&frustum,&box)) return 5;
     float lods[2]={10,20};
     if (isabellSelectLod(11,lods,3,0,0.05f)!=1 || isabellSelectLod(9.8f,lods,3,1,0.05f)!=1) return 6;
+    IsabellLodTable table;
+    if (!isabellPrepareLodTable(lods,3,0.05f,&table)) return 14;
+    for (int i=0;i<1000;i++) for (uint32_t prev=0;prev<5;prev++) {
+        float distance=(float)i*0.05f;
+        if (isabellSelectLod(distance,lods,3,prev,0.05f)!=isabellSelectPreparedLod(&table,distance,prev)) return 15;
+    }
+    float badLods[]={20,10};
+    if (isabellPrepareLodTable(badLods,3,0.1f,&table)) return 16;
     IsabellUvRect uv;
     if (!isabellAtlasFrame(64,64,4,4,5,1,&uv) || fabsf(uv.u0-16.5f/64)>0.0001f ||
         isabellAnimationFrame(1.25,4,4,1)!=1 || isabellAnimationFrame(10,4,4,0)!=3) return 7;

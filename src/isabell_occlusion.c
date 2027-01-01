@@ -33,7 +33,10 @@ IsabellResult isabellReadOcclusion(const IsabellGraphicsDevice* d,const IsabellO
         return ISABELL_ERROR_INITIALIZATION_FAILED;
     memset(visible,1,count);
     if (q->revision!=revision) return ISABELL_SUCCESS;
-    uint64_t* results=calloc(count,2*sizeof(uint64_t));
+    /* Avoid an allocation on the common small-query path. */
+    uint64_t local[256];
+    uint64_t* results=count<=128?local:calloc(count,2*sizeof(uint64_t));
+    if (results==local) memset(local,0,(size_t)count*2*sizeof(uint64_t));
     if (!results) return ISABELL_ERROR_OUT_OF_HOST_MEMORY;
     IsabellResult r=isabellGetQueryPoolResults(d->handle,q->pool,0,count,(size_t)count*2*sizeof(uint64_t),
         results,2*sizeof(uint64_t),ISABELL_QUERY_RESULT_64_BIT|ISABELL_QUERY_RESULT_WITH_AVAILABILITY_BIT);
@@ -41,5 +44,6 @@ IsabellResult isabellReadOcclusion(const IsabellGraphicsDevice* d,const IsabellO
         for (uint32_t i=0;i<count;i++) if (results[2*i+1]) visible[i]=results[2*i]!=0;
         r=ISABELL_SUCCESS;
     }
-    free(results); return r;
+    if (results!=local) free(results);
+    return r;
 }
