@@ -51,6 +51,16 @@ The example writes a PPM image and reports GPU graph time when timestamps are
 available. See [rendering extensions](docs/RENDERING_EXTENSIONS.md) for
 resource lifetimes, upload constraints and integration details.
 
+## Screen effects integration
+
+The [screen effects API](include/isabell/isabell_screen_effects.h) provides
+bloom pyramid planning and descriptor helpers for bloom, screen-space global
+illumination and volumetric fog. It also defines the shader parameter layouts
+for atmospheric sky. Temporal upscaling uses the existing temporal descriptors
+and parameters with history targets at output resolution. These are building
+blocks for application-owned passes. See [screen effects](docs/SCREEN_EFFECTS.md)
+for bindings and limitations.
+
 ## Features
 
 The 1.x development series includes these building blocks.

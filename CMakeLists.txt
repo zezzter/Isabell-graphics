@@ -46,6 +46,7 @@ add_library(isabell STATIC
     src/isabell_virtual_texture.c
     src/isabell_pbr_ibl.c
     src/isabell_gltf.c
+    src/isabell_screen_effects.c
 )
 target_include_directories(isabell PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include/isabell")
 target_compile_features(isabell PUBLIC c_std_11)
@@ -160,4 +161,10 @@ if(BUILD_TESTING)
     add_test(NAME isabell_cluster COMMAND isabell_cluster_test)
     add_executable(isabell_gpu_transient_test tests/gpu_transient.c)
     target_link_libraries(isabell_gpu_transient_test PRIVATE Isabell::Isabell)
+endif()
+
+if(BUILD_TESTING)
+    add_executable(isabell_screen_effects_test tests/screen_effects.c)
+    target_link_libraries(isabell_screen_effects_test PRIVATE Isabell::Isabell)
+    add_test(NAME isabell_screen_effects COMMAND isabell_screen_effects_test)
 endif()
