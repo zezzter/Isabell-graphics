@@ -25,7 +25,7 @@ The following areas are under consideration for the initial design:
 - Rendering pipelines and presentation
 - Synchronization and error reporting
 
-The initial C runtime supports context creation, GPU enumeration, and logical graphics device and queue creation, and command buffer submission. The remaining capabilities are planned. Compatibility guarantees are not yet defined.
+The initial C runtime supports context creation, GPU enumeration, and logical graphics device and queue creation, and command buffer submission. Offscreen clear and pixel readback are now available. The remaining capabilities are planned. Compatibility guarantees are not yet defined.
 
 ## Roadmap
 
@@ -59,7 +59,15 @@ cmake --build build
 ./build/isabell_example
 ```
 
-On multi-configuration generators, the executable may be under `build/Debug/`. The example lists adapters, initializes a graphics device on the first adapter, and submits an empty command buffer. Destroy command pools before their device. The submit helper waits for the graphics queue to become idle. Destroy graphics devices before destroying their context. Rendering and presentation are still planned.
+On multi-configuration generators, the executable may be under `build/Debug/`. The example lists adapters, initializes a graphics device on the first adapter, and submits an empty command buffer. Destroy command pools before their device. The submit helper waits for the graphics queue to become idle. Destroy graphics devices before destroying their context. The clear demo writes a solid-color offscreen image to a PPM file. Window presentation and triangle rendering are still planned.
+
+To test offscreen clear and readback, run:
+
+```sh
+./build/isabell_clear_example
+```
+
+This writes `isabell-clear.ppm` in the current directory. The blocking `isabellClearPixels` helper in `isabell_clear.h` returns RGBA8 pixels to caller-owned memory.
 
 Use `Isabell::Isabell` as the CMake target and include `isabell_runtime.h` to access the context API.
 
