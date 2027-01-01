@@ -27,6 +27,9 @@ void isabellSetWindowImagesRelease(IsabellWindow* window, IsabellWindowImagesRel
 void isabellSetWindowTitle(IsabellWindow* window, const char* title);
 /* Returns zero when the window should close. */
 int isabellPollWindow(IsabellWindow* window);
+/* Sleep until an SDL event or timeout. Use when the scene is unchanged.
+   timeoutMs=-1 waits indefinitely. Returns zero when the window closes. */
+int isabellWaitWindowEvents(IsabellWindow* window,int timeoutMs);
 /* Previous rendering for the acquired image has completed before the callback.
    Per-image CPU-written resources may be updated here. Record into a begun
    command buffer for the acquired image. The callback
