@@ -48,6 +48,7 @@ add_library(isabell STATIC
     src/isabell_gltf.c
     src/isabell_screen_effects.c
     src/isabell_world_stream.c
+    src/isabell_frame_plan.c
 )
 target_include_directories(isabell PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include/isabell")
 target_compile_features(isabell PUBLIC c_std_11)
@@ -174,4 +175,10 @@ if(BUILD_TESTING)
     add_executable(isabell_world_stream_test tests/world_stream.c)
     target_link_libraries(isabell_world_stream_test PRIVATE Isabell::Isabell)
     add_test(NAME isabell_world_stream COMMAND isabell_world_stream_test)
+endif()
+
+if(BUILD_TESTING)
+    add_executable(isabell_frame_plan_test tests/frame_plan.c)
+    target_link_libraries(isabell_frame_plan_test PRIVATE Isabell::Isabell)
+    add_test(NAME isabell_frame_plan COMMAND isabell_frame_plan_test)
 endif()

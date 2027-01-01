@@ -69,6 +69,13 @@ fading and virtual-texture feedback deduplication. These CPU helpers complement
 the existing rendering shaders and page cache. See
 [world streaming](docs/WORLD_STREAMING.md) for integration details.
 
+## Frame planning
+
+The [frame planning API](include/isabell/isabell_frame_plan.h) provides CPU
+helpers for timing averages, dynamic resolution, logical memory budgets,
+stable draw sorting and aligned upload ranges. See
+[frame planning](docs/FRAME_PLANNING.md) for usage and limitations.
+
 ## Features
 
 The 1.x development series includes these building blocks.
