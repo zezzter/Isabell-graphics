@@ -37,7 +37,7 @@ These are design goals. The derived C header is available, while higher-level ab
 
 ## C core header
 
-The [isabell.h](isabell.h) header provides Isabell-prefixed C types, constants, and command aliases derived from Khronos Vulkan-Headers. Loader exports and extension strings retain their Vulkan names for compatibility. See [UPSTREAM.md](UPSTREAM.md) for attribution, scope, and regeneration instructions.
+The [isabell.h](isabell.h) header provides Isabell-prefixed C types, constants, and command aliases derived from Khronos Vulkan-Headers. Loader exports and extension strings retain their Vulkan names for compatibility. See [UPSTREAM.md](UPSTREAM.md) for attribution, scope, and compatibility notes.
 
 ```c
 #include "isabell.h"
