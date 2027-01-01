@@ -45,4 +45,8 @@ Ideas and design feedback are welcome through GitHub Issues. Contribution guidel
 
 ## License
 
-A license has not been selected yet.
+Isabell is licensed under the [Apache License 2.0](LICENSE). You may use, modify, and distribute it, including for commercial purposes, subject to the license terms.
+
+- **Attribution** — Redistributed copies must include the license and retain applicable copyright and attribution notices. Modified files must be marked as changed.
+- **Patents** — Contributors grant a patent license for claims covered by the Apache 2.0 terms.
+- **Project name** — The license does not grant rights to use the Isabell name or trademarks beyond the limited uses allowed by the license.
