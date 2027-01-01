@@ -217,3 +217,13 @@ cmake --build build --target isabell_window_batch isabell_shaders
 
 The demo submits 1,000 quads in one draw. Comparative GPU and CPU timing
 measurements are still needed to quantify the speedup.
+
+## Transparency
+
+Set `IsabellGraphicsPipelineDesc.blendMode` to `ISABELL_BLEND_ALPHA`,
+`ISABELL_BLEND_PREMULTIPLIED` or `ISABELL_BLEND_ADDITIVE`. The default
+`ISABELL_BLEND_OPAQUE` preserves existing behavior. Premultiplied mode expects
+RGB already multiplied by alpha. For transparent 3D or 2.5D objects, set
+`disableDepthWrite` and draw back-to-front with depth testing enabled as needed.
+The renderer does not sort transparent geometry automatically. The batch
+window example demonstrates straight-alpha blending with overlapping quads.

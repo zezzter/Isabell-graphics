@@ -43,6 +43,7 @@ static IsabellResult record_batch(IsabellCommandBuffer cmd,uint32_t index,void* 
         IsabellGraphicsPipelineDesc desc={0};
         desc.vertexShader=d->vertex; desc.fragmentShader=d->fragment; desc.colorFormat=images.format;
         desc.finalLayout=ISABELL_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+        desc.blendMode=ISABELL_BLEND_ALPHA; desc.disableDepthWrite=1;
         desc.bindingCount=1; desc.bindings=&binding; desc.attributeCount=3; desc.attributes=attrs;
         desc.setLayoutCount=1; desc.setLayouts=&d->descriptors.layout;
         r=isabellCreateGraphicsPipelineResource(d->device,&desc,&d->pipeline);
@@ -62,10 +63,10 @@ static IsabellResult record_batch(IsabellCommandBuffer cmd,uint32_t index,void* 
         float x=-0.98f+(i%40)*0.049f, y=-0.98f+(i/40)*0.078f;
         float z=(float)(i%10)*0.08f, red=(float)(i%40)/40.0f;
         IsabellBatchVertex v[4]={
-            {{x,y,z},{0,0},{red,0.6f,1,1}},
-            {{x+0.04f,y,z},{1,0},{red,0.6f,1,1}},
-            {{x+0.04f,y+0.06f,z},{1,1},{red,0.6f,1,1}},
-            {{x,y+0.06f,z},{0,1},{red,0.6f,1,1}}};
+            {{x,y,z},{0,0},{red,0.6f,1,0.65f}},
+            {{x+0.065f,y,z},{1,0},{red,0.6f,1,0.65f}},
+            {{x+0.065f,y+0.06f,z},{1,1},{red,0.6f,1,0.65f}},
+            {{x,y+0.06f,z},{0,1},{red,0.6f,1,0.65f}}};
         if (!isabellAddQuad(batch,v)) return ISABELL_ERROR_INITIALIZATION_FAILED;
     }
     const float clear[4]={0.02f,0.03f,0.05f,1};

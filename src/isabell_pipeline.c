@@ -14,6 +14,7 @@ IsabellResult isabellCreateGraphicsPipelineResource(const IsabellGraphicsDevice*
     if (!out) return ISABELL_ERROR_INITIALIZATION_FAILED;
     memset(out, 0, sizeof(*out));
     if (!device || !device->handle || !desc || !desc->vertexShader || !desc->fragmentShader ||
+        (desc->blendMode < ISABELL_BLEND_OPAQUE || desc->blendMode > ISABELL_BLEND_ADDITIVE) ||
         (desc->bindingCount && !desc->bindings) || (desc->attributeCount && !desc->attributes) ||
         (desc->setLayoutCount && !desc->setLayouts) || (desc->pushConstantCount && !desc->pushConstants))
         return ISABELL_ERROR_INITIALIZATION_FAILED;
@@ -95,6 +96,17 @@ IsabellResult isabellCreateGraphicsPipelineResource(const IsabellGraphicsDevice*
     IsabellPipelineColorBlendAttachmentState blend = {0};
     blend.colorWriteMask = ISABELL_COLOR_COMPONENT_R_BIT | ISABELL_COLOR_COMPONENT_G_BIT |
                            ISABELL_COLOR_COMPONENT_B_BIT | ISABELL_COLOR_COMPONENT_A_BIT;
+    if (desc->blendMode != ISABELL_BLEND_OPAQUE) {
+        blend.blendEnable = ISABELL_TRUE;
+        blend.srcColorBlendFactor = desc->blendMode == ISABELL_BLEND_PREMULTIPLIED ?
+            ISABELL_BLEND_FACTOR_ONE : ISABELL_BLEND_FACTOR_SRC_ALPHA;
+        blend.dstColorBlendFactor = desc->blendMode == ISABELL_BLEND_ADDITIVE ?
+            ISABELL_BLEND_FACTOR_ONE : ISABELL_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        blend.colorBlendOp = ISABELL_BLEND_OP_ADD;
+        blend.srcAlphaBlendFactor = ISABELL_BLEND_FACTOR_ONE;
+        blend.dstAlphaBlendFactor = ISABELL_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        blend.alphaBlendOp = ISABELL_BLEND_OP_ADD;
+    }
     IsabellPipelineColorBlendStateCreateInfo cb = {0};
     cb.sType = ISABELL_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
     cb.attachmentCount = 1; cb.pAttachments = &blend;
@@ -109,7 +121,8 @@ IsabellResult isabellCreateGraphicsPipelineResource(const IsabellGraphicsDevice*
     info.pRasterizationState = &raster; info.pMultisampleState = &ms;
     IsabellPipelineDepthStencilStateCreateInfo ds = {0};
     ds.sType = ISABELL_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    ds.depthTestEnable = ds.depthWriteEnable = ISABELL_TRUE;
+    ds.depthTestEnable = ISABELL_TRUE;
+    ds.depthWriteEnable = desc->disableDepthWrite ? ISABELL_FALSE : ISABELL_TRUE;
     ds.depthCompareOp = ISABELL_COMPARE_OP_LESS;
     if (depth) info.pDepthStencilState = &ds;
     info.pColorBlendState = &cb; info.pDynamicState = &dyn;

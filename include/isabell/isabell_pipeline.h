@@ -5,6 +5,13 @@
 extern "C" {
 #endif
 
+typedef enum IsabellBlendMode {
+    ISABELL_BLEND_OPAQUE = 0,
+    ISABELL_BLEND_ALPHA,
+    ISABELL_BLEND_PREMULTIPLIED,
+    ISABELL_BLEND_ADDITIVE
+} IsabellBlendMode;
+
 /* Single color attachment, triangle-list pipeline with dynamic viewport/scissor. */
 typedef struct IsabellGraphicsPipelineDesc {
     IsabellShaderModule vertexShader;
@@ -25,6 +32,9 @@ typedef struct IsabellGraphicsPipelineDesc {
     const IsabellPushConstantRange* pushConstants;
     IsabellCullModeFlags cullMode;
     IsabellFrontFace frontFace;
+    /* Zero preserves opaque rendering and depth writes. */
+    IsabellBlendMode blendMode;
+    int disableDepthWrite;
 } IsabellGraphicsPipelineDesc;
 
 typedef struct IsabellGraphicsPipeline {
