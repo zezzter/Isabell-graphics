@@ -228,7 +228,10 @@ cmake --build build --target isabell_window_batch isabell_shaders
 ./build/isabell_window_batch build/shaders/batch.vert.spv build/shaders/batch.frag.spv
 ```
 
-The demo submits 1,000 quads in one draw. Comparative GPU and CPU timing
+The demo submits 1,000 quads in one draw. Batches up to 16,384 quads use
+16-bit indices, halving index storage and upload size. Larger batches use
+32-bit indices. The demo accepts optional frame and quad counts after the
+shader paths. Comparative GPU and CPU timing
 measurements are still needed to quantify the speedup.
 
 ## Transparency

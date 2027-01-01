@@ -10,6 +10,7 @@ struct IsabellQuadBatch {
     IsabellBufferSlice slice;
     IsabellBufferResource indices;
     uint32_t count, capacity;
+    IsabellIndexType indexType;
 };
 
 void isabellDestroyQuadBatch(const IsabellGraphicsDevice* d, IsabellQuadBatch* b) {
@@ -23,7 +24,7 @@ IsabellResult isabellCreateQuadBatch(IsabellPhysicalDevice physical, const Isabe
     if (!out) return ISABELL_ERROR_INITIALIZATION_FAILED;
     *out=NULL;
     if (!physical || !d || !d->handle || !capacity || capacity > UINT32_MAX/6 ||
-        (uint64_t)capacity*6*sizeof(uint32_t)>SIZE_MAX ||
+        (uint64_t)capacity*6*(capacity<=16384?sizeof(uint16_t):sizeof(uint32_t))>SIZE_MAX ||
         (uint64_t)capacity*4*sizeof(IsabellBatchVertex)>SIZE_MAX)
         return ISABELL_ERROR_INITIALIZATION_FAILED;
     IsabellQuadBatch* b=calloc(1,sizeof(*b));
@@ -34,13 +35,26 @@ IsabellResult isabellCreateQuadBatch(IsabellPhysicalDevice physical, const Isabe
     if (r!=ISABELL_SUCCESS) goto fail;
     r=isabellAllocatePoolSlice(b->pool,bytes,4,&b->slice);
     if (r!=ISABELL_SUCCESS) goto fail;
-    size_t indexBytes=(size_t)capacity*6*sizeof(uint32_t);
-    uint32_t* indices=malloc(indexBytes);
+    /* Four vertices per quad fit in 16 bits through vertex 65535. */
+    int compact=capacity<=16384;
+    b->indexType=compact?ISABELL_INDEX_TYPE_UINT16:ISABELL_INDEX_TYPE_UINT32;
+    size_t indexBytes=(size_t)capacity*6*(compact?sizeof(uint16_t):sizeof(uint32_t));
+    void* indices=malloc(indexBytes);
     if (!indices) { r=ISABELL_ERROR_OUT_OF_HOST_MEMORY; goto fail; }
-    for (uint32_t q=0;q<capacity;q++) {
-        uint32_t v=q*4;
-        uint32_t quad[6]={v,v+1,v+2,v+2,v+3,v};
-        memcpy(indices+(size_t)q*6,quad,sizeof(quad));
+    if (compact) {
+        uint16_t* dst=indices;
+        for (uint32_t q=0;q<capacity;q++) {
+            uint16_t v=(uint16_t)(q*4);
+            uint16_t quad[6]={v,(uint16_t)(v+1),(uint16_t)(v+2),(uint16_t)(v+2),(uint16_t)(v+3),v};
+            memcpy(dst+(size_t)q*6,quad,sizeof(quad));
+        }
+    } else {
+        uint32_t* dst=indices;
+        for (uint32_t q=0;q<capacity;q++) {
+            uint32_t v=q*4;
+            uint32_t quad[6]={v,v+1,v+2,v+2,v+3,v};
+            memcpy(dst+(size_t)q*6,quad,sizeof(quad));
+        }
     }
     r=isabellCreateBufferResource(physical,d,indexBytes,ISABELL_BUFFER_USAGE_INDEX_BUFFER_BIT,indices,&b->indices);
     free(indices);
@@ -60,6 +74,6 @@ void isabellCmdDrawQuadBatch(IsabellCommandBuffer cmd, const IsabellQuadBatch* b
     if (!cmd || !b || !b->count) return;
     IsabellBuffer v=isabellGetPoolBuffer(b->pool);
     isabellCmdBindVertexBuffers(cmd,0,1,&v,&b->slice.offset);
-    isabellCmdBindIndexBuffer(cmd,b->indices.buffer,0,ISABELL_INDEX_TYPE_UINT32);
+    isabellCmdBindIndexBuffer(cmd,b->indices.buffer,0,b->indexType);
     isabellCmdDrawIndexed(cmd,b->count*6,1,0,0,0);
 }

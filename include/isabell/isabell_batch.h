@@ -9,7 +9,8 @@ typedef struct IsabellBatchVertex {
     float position[3], uv[2], color[4];
 } IsabellBatchVertex;
 typedef struct IsabellQuadBatch IsabellQuadBatch;
-/* One batch per in-flight resource slot. Index data is uploaded once. */
+/* One batch per in-flight resource slot. Index data is uploaded once.
+   Capacities up to 16384 quads use 16-bit indices. */
 IsabellResult isabellCreateQuadBatch(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* device,
     uint32_t capacity, IsabellQuadBatch** out);
 /* Call only after GPU use of this batch has completed. */

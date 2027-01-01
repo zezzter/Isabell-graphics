@@ -18,7 +18,7 @@ typedef struct BatchDemo {
     IsabellGraphicsPipeline pipeline;
     IsabellFramebuffer* frames;
     IsabellQuadBatch** batches;
-    uint32_t count;
+    uint32_t count,quads;
 } BatchDemo;
 static void release_frames(void* data) {
     BatchDemo* d=data;
@@ -53,20 +53,22 @@ static IsabellResult record_batch(IsabellCommandBuffer cmd,uint32_t index,void* 
         if (!d->frames || !d->batches) { release_frames(d); return ISABELL_ERROR_OUT_OF_HOST_MEMORY; }
         for (uint32_t i=0;i<d->count;i++) {
             r=isabellCreateColorFramebuffer(d->device,&d->pipeline,images.views[i],images.extent.width,images.extent.height,&d->frames[i]);
-            if (r==ISABELL_SUCCESS) r=isabellCreateQuadBatch(d->physical,d->device,1000,&d->batches[i]);
+            if (r==ISABELL_SUCCESS) r=isabellCreateQuadBatch(d->physical,d->device,d->quads,&d->batches[i]);
             if (r!=ISABELL_SUCCESS) { release_frames(d); return r; }
         }
     }
     IsabellQuadBatch* batch=d->batches[index];
     isabellBeginQuadBatch(batch);
-    for (unsigned i=0;i<1000;i++) {
-        float x=-0.98f+(i%40)*0.049f, y=-0.98f+(i/40)*0.078f;
-        float z=(float)(i%10)*0.08f, red=(float)(i%40)/40.0f;
+    unsigned columns=d->quads>1000?128:40;
+    unsigned rows=(d->quads+columns-1)/columns;
+    for (unsigned i=0;i<d->quads;i++) {
+        float x=-0.98f+(i%columns)*(1.96f/columns), y=-0.98f+(i/columns)*(1.96f/rows);
+        float z=(float)(i%10)*0.08f, red=(float)(i%columns)/columns;
         IsabellBatchVertex v[4]={
             {{x,y,z},{0,0},{red,0.6f,1,0.65f}},
-            {{x+0.065f,y,z},{1,0},{red,0.6f,1,0.65f}},
-            {{x+0.065f,y+0.06f,z},{1,1},{red,0.6f,1,0.65f}},
-            {{x,y+0.06f,z},{0,1},{red,0.6f,1,0.65f}}};
+            {{x+2.6f/columns,y,z},{1,0},{red,0.6f,1,0.65f}},
+            {{x+2.6f/columns,y+1.5f/rows,z},{1,1},{red,0.6f,1,0.65f}},
+            {{x,y+1.5f/rows,z},{0,1},{red,0.6f,1,0.65f}}};
         if (!isabellAddQuad(batch,v)) return ISABELL_ERROR_INITIALIZATION_FAILED;
     }
     const float clear[4]={0.02f,0.03f,0.05f,1};
@@ -94,8 +96,11 @@ static IsabellResult load_shader(const IsabellGraphicsDevice* device, const char
 
 
 int main(int argc,char** argv) {
-    if (argc<3) { fprintf(stderr,"Usage: %s batch.vert.spv batch.frag.spv [frames]\n",argv[0]); return 1; }
+    if (argc<3) { fprintf(stderr,"Usage: %s batch.vert.spv batch.frag.spv [frames] [quads]\n",argv[0]); return 1; }
     BatchDemo d={0};
+    unsigned long requested=argc>4?strtoul(argv[4],NULL,10):1000;
+    if (!requested || requested>1000000) { fprintf(stderr,"quads must be 1..1000000\n"); return 1; }
+    d.quads=(uint32_t)requested;
     IsabellResult r=isabellCreateWindow("Isabell quad batch",800,600,&d.window);
     if (r!=ISABELL_SUCCESS) return 1;
     IsabellWindowImages images;
