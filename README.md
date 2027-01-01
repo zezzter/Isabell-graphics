@@ -74,6 +74,14 @@ bundled meshoptimizer decoder supports EXT_meshopt_compression. Draco
 compression is available when the optional Draco development library is found.
 See [glTF scene integration](docs/GLTF_SCENES.md) for usage and limits.
 
+## glTF runtime helpers
+
+The [runtime helpers](include/isabell/isabell_gltf_runtime.h) connect scene
+animation, morph weights and skinning. A player advances clips and crossfades
+poses and morph weights. Helpers resolve node primitive ranges and compute
+world-space bounds from base, morphed or skinned vertices. See
+[glTF scene integration](docs/GLTF_SCENES.md) for the update order and limits.
+
 ## World streaming helpers
 
 The [world streaming API](include/isabell/isabell_world_stream.h) adds terrain

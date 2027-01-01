@@ -47,6 +47,7 @@ add_library(isabell STATIC
     src/isabell_pbr_ibl.c
     src/isabell_gltf.c
     src/isabell_gltf_scene.c
+    src/isabell_gltf_runtime.c
     src/isabell_meshopt.cpp
     third_party/meshoptimizer/vertexcodec.cpp
     third_party/meshoptimizer/indexcodec.cpp
@@ -252,6 +253,10 @@ if(BUILD_TESTING)
 endif()
 
 if(BUILD_TESTING)
+    add_executable(isabell_gltf_runtime_test tests/gltf_runtime.c)
+    target_link_libraries(isabell_gltf_runtime_test PRIVATE Isabell::Isabell)
+    add_test(NAME isabell_gltf_runtime COMMAND isabell_gltf_runtime_test
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/morph.gltf" "${CMAKE_CURRENT_SOURCE_DIR}/tests/animated.gltf")
     add_executable(isabell_gltf_morph_test tests/gltf_morph.c)
     target_link_libraries(isabell_gltf_morph_test PRIVATE Isabell::Isabell)
     add_test(NAME isabell_gltf_morph COMMAND isabell_gltf_morph_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/morph.gltf")
