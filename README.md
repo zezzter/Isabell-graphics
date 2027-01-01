@@ -69,6 +69,18 @@ To test offscreen clear and readback, run:
 
 This writes `isabell-clear.ppm` in the current directory. The blocking `isabellClearPixels` helper in `isabell_clear.h` returns RGBA8 pixels to caller-owned memory.
 
+### Reusing clear resources
+
+For repeated clears with the same dimensions and color, create an `IsabellClearSession` with `isabellCreateClearSession`, call `isabellReadClearSession` as needed, then destroy the session before its device. The session reuses the image, staging buffer, mapping, and recorded commands. Calls are blocking and must be serialized.
+
+Run the local comparison with:
+
+```sh
+./build/isabell_clear_benchmark
+```
+
+The benchmark compares one-shot and reused Isabell clears, checks pixel equality, and reports setup separately. Results depend on the GPU and driver. It does not compare Isabell against native Vulkan.
+
 Use `Isabell::Isabell` as the CMake target and include `isabell_runtime.h` to access the context API.
 
 The lower-level `isabell.h` header is also available for direct access to the derived C API.
