@@ -53,3 +53,35 @@ Return values must be checked before using outputs.
 The self-contained `tests/animated.gltf` fixture covers hierarchy, skinning
 and animation interpolation in the `isabell_gltf_scene` CTest.
 Additional CTests exercise morph animation, meshopt and, when enabled, Draco.
+
+
+## Runtime integration
+
+Create an `IsabellGltfPlayer` with `isabellCreateGltfPlayer(&scene)`. The
+scene must outlive the player. Each player owns its buffers, so multiple
+instances can play the same scene independently.
+
+1. Call `isabellPlayGltfClip` with a clip index, speed, loop flag and fade
+   duration in seconds. Clip -1 selects the rest pose. Negative speed plays
+   backwards. A second fade during an active fade is rejected. An immediate
+   play cancels the active fade.
+2. Call `isabellUpdateGltfPlayer` with the elapsed seconds. Use zero to
+   refresh immediately after a play call. The player blends local poses and
+   morph weights during fades, then rebuilds world matrices.
+3. Use `isabellGltfNodePrimitiveRange` to locate a node's primitives in the
+   matching imported asset. Read the world matrices and per-node weights with
+   `isabellGltfPlayerWorld` and `isabellGltfPlayerMorphWeights`.
+4. Apply morphs with `isabellApplyGltfMorphs`. For skinned nodes, build
+   mesh-local joint matrices with `isabellBuildGltfSkinMatrices` using the
+   player's world matrices. Upload the resulting data to the renderer.
+5. If needed, call `isabellGltfWorldBounds` with the morphed vertices and
+   optional skin matrices to calculate a world-space AABB.
+
+Check return values before using outputs. The player owns its returned arrays
+until destruction. Bounds are calculated on the CPU over all vertices and are
+intended for tools or occasional updates. For large animated crowds, use
+precomputed conservative bounds or a renderer-specific GPU path.
+
+The helpers do not upload buffers or schedule GPU work. Destroy the player with
+`isabellDestroyGltfPlayer` before destroying its scene. The runtime CTest
+covers playback, crossfades, morph application, primitive ranges and bounds.
