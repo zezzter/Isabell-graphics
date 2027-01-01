@@ -16,36 +16,57 @@ IsabellResult isabellCreateGraphicsPipelineResource(const IsabellGraphicsDevice*
     if (!device || !device->handle || !desc || !desc->vertexShader || !desc->fragmentShader ||
         (desc->blendMode < ISABELL_BLEND_OPAQUE || desc->blendMode > ISABELL_BLEND_ADDITIVE) ||
         (desc->bindingCount && !desc->bindings) || (desc->attributeCount && !desc->attributes) ||
+        (desc->extraColorCount>2 || (desc->extraColorCount && (!desc->extraColorFormats || (desc->samples && desc->samples!=ISABELL_SAMPLE_COUNT_1_BIT)))) ||
         (desc->setLayoutCount && !desc->setLayouts) || (desc->pushConstantCount && !desc->pushConstants))
         return ISABELL_ERROR_INITIALIZATION_FAILED;
     IsabellDevice d = device->handle;
-    IsabellAttachmentDescription attachments[2] = {{0}, {0}};
+    IsabellAttachmentDescription attachments[4] = {{0}};
     IsabellAttachmentDescription attachment = {0};
     attachment.format = desc->colorFormat;
-    attachment.samples = ISABELL_SAMPLE_COUNT_1_BIT;
+    IsabellSampleCountFlagBits samples=desc->samples?desc->samples:ISABELL_SAMPLE_COUNT_1_BIT;
+    if (samples!=ISABELL_SAMPLE_COUNT_1_BIT && samples!=ISABELL_SAMPLE_COUNT_2_BIT &&
+        samples!=ISABELL_SAMPLE_COUNT_4_BIT && samples!=ISABELL_SAMPLE_COUNT_8_BIT &&
+        samples!=ISABELL_SAMPLE_COUNT_16_BIT && samples!=ISABELL_SAMPLE_COUNT_32_BIT &&
+        samples!=ISABELL_SAMPLE_COUNT_64_BIT) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    attachment.samples = samples;
     attachment.loadOp = ISABELL_ATTACHMENT_LOAD_OP_CLEAR;
     attachment.storeOp = ISABELL_ATTACHMENT_STORE_OP_STORE;
     attachment.stencilLoadOp = ISABELL_ATTACHMENT_LOAD_OP_DONT_CARE;
     attachment.stencilStoreOp = ISABELL_ATTACHMENT_STORE_OP_DONT_CARE;
     attachment.initialLayout = ISABELL_IMAGE_LAYOUT_UNDEFINED;
     attachment.finalLayout = desc->finalLayout;
-    IsabellAttachmentReference ref = {0, ISABELL_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    uint32_t colors=1+desc->extraColorCount;
+    IsabellAttachmentReference refs[3];
+    for (uint32_t i=0;i<colors;i++) {
+        refs[i]=(IsabellAttachmentReference){i,ISABELL_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+        attachments[i]=attachment;
+        if (i) attachments[i].format=desc->extraColorFormats[i-1];
+    }
     IsabellSubpassDescription subpass = {0};
     subpass.pipelineBindPoint = ISABELL_PIPELINE_BIND_POINT_GRAPHICS;
-    subpass.colorAttachmentCount = 1; subpass.pColorAttachments = &ref;
-    attachments[0] = attachment;
+    subpass.colorAttachmentCount = colors; subpass.pColorAttachments = refs;
     int depth = desc->depthFormat != ISABELL_FORMAT_UNDEFINED;
-    IsabellAttachmentReference depthRef = {1, ISABELL_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
+    IsabellAttachmentReference depthRef = {colors, ISABELL_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
     if (depth) {
-        attachments[1].format = desc->depthFormat;
-        attachments[1].samples = ISABELL_SAMPLE_COUNT_1_BIT;
-        attachments[1].loadOp = ISABELL_ATTACHMENT_LOAD_OP_CLEAR;
-        attachments[1].storeOp = ISABELL_ATTACHMENT_STORE_OP_DONT_CARE;
-        attachments[1].stencilLoadOp = ISABELL_ATTACHMENT_LOAD_OP_DONT_CARE;
-        attachments[1].stencilStoreOp = ISABELL_ATTACHMENT_STORE_OP_DONT_CARE;
-        attachments[1].initialLayout = ISABELL_IMAGE_LAYOUT_UNDEFINED;
-        attachments[1].finalLayout = ISABELL_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        attachments[colors].format = desc->depthFormat;
+        attachments[colors].samples = samples;
+        attachments[colors].loadOp = ISABELL_ATTACHMENT_LOAD_OP_CLEAR;
+        attachments[colors].storeOp = ISABELL_ATTACHMENT_STORE_OP_DONT_CARE;
+        attachments[colors].stencilLoadOp = ISABELL_ATTACHMENT_LOAD_OP_DONT_CARE;
+        attachments[colors].stencilStoreOp = ISABELL_ATTACHMENT_STORE_OP_DONT_CARE;
+        attachments[colors].initialLayout = ISABELL_IMAGE_LAYOUT_UNDEFINED;
+        attachments[colors].finalLayout = ISABELL_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         subpass.pDepthStencilAttachment = &depthRef;
+    }
+    int resolve=samples!=ISABELL_SAMPLE_COUNT_1_BIT;
+    IsabellAttachmentReference resolveRef={(uint32_t)(colors+(depth?1:0)),ISABELL_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    if (resolve) {
+        attachments[resolveRef.attachment]=attachment;
+        attachments[resolveRef.attachment].samples=ISABELL_SAMPLE_COUNT_1_BIT;
+        attachments[resolveRef.attachment].loadOp=ISABELL_ATTACHMENT_LOAD_OP_DONT_CARE;
+        attachments[0].storeOp=ISABELL_ATTACHMENT_STORE_OP_DONT_CARE;
+        attachments[0].finalLayout=ISABELL_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        subpass.pResolveAttachments=&resolveRef;
     }
     IsabellSubpassDependency dep = {0};
     dep.srcSubpass = ISABELL_SUBPASS_EXTERNAL; dep.dstSubpass = 0;
@@ -69,7 +90,7 @@ IsabellResult isabellCreateGraphicsPipelineResource(const IsabellGraphicsDevice*
     }
     IsabellRenderPassCreateInfo rp = {0};
     rp.sType = ISABELL_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-    rp.attachmentCount = depth ? 2 : 1; rp.pAttachments = attachments;
+    rp.attachmentCount = colors+(depth?1:0)+(resolve?1:0); rp.pAttachments = attachments;
     rp.subpassCount = 1; rp.pSubpasses = &subpass;
     rp.dependencyCount = desc->finalLayout == ISABELL_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ? 2 : 1; rp.pDependencies = deps;
     IsabellResult r = isabellCreateRenderPass(d, &rp, NULL, &out->renderPass);
@@ -102,7 +123,7 @@ IsabellResult isabellCreateGraphicsPipelineResource(const IsabellGraphicsDevice*
     raster.cullMode = desc->cullMode; raster.frontFace = desc->frontFace;
     IsabellPipelineMultisampleStateCreateInfo ms = {0};
     ms.sType = ISABELL_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    ms.rasterizationSamples = ISABELL_SAMPLE_COUNT_1_BIT;
+    ms.rasterizationSamples = samples;
     IsabellPipelineColorBlendAttachmentState blend = {0};
     blend.colorWriteMask = ISABELL_COLOR_COMPONENT_R_BIT | ISABELL_COLOR_COMPONENT_G_BIT |
                            ISABELL_COLOR_COMPONENT_B_BIT | ISABELL_COLOR_COMPONENT_A_BIT;
@@ -119,7 +140,8 @@ IsabellResult isabellCreateGraphicsPipelineResource(const IsabellGraphicsDevice*
     }
     IsabellPipelineColorBlendStateCreateInfo cb = {0};
     cb.sType = ISABELL_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    cb.attachmentCount = 1; cb.pAttachments = &blend;
+    IsabellPipelineColorBlendAttachmentState blends[3]={blend,blend,blend};
+    cb.attachmentCount = colors; cb.pAttachments = blends;
     const IsabellDynamicState states[] = {ISABELL_DYNAMIC_STATE_VIEWPORT, ISABELL_DYNAMIC_STATE_SCISSOR};
     IsabellPipelineDynamicStateCreateInfo dyn = {0};
     dyn.sType = ISABELL_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
@@ -138,7 +160,7 @@ IsabellResult isabellCreateGraphicsPipelineResource(const IsabellGraphicsDevice*
     info.pColorBlendState = &cb; info.pDynamicState = &dyn;
     info.layout = out->layout; info.renderPass = out->renderPass; info.basePipelineIndex = -1;
     r = isabellCreateGraphicsPipelines(d, desc->cache, 1, &info, NULL, &out->pipeline);
-    if (r == ISABELL_SUCCESS) { out->hasDepth = depth; return r; }
+    if (r == ISABELL_SUCCESS) { out->hasDepth = depth; out->samples=samples; out->colorCount=colors; return r; }
 fail:
     isabellDestroyGraphicsPipelineResource(device, out);
     return r;
@@ -150,7 +172,7 @@ static IsabellResult create_framebuffer(const IsabellGraphicsDevice* device,
     if (!out) return ISABELL_ERROR_INITIALIZATION_FAILED;
     *out = ISABELL_NULL_HANDLE;
     if (!device || !device->handle || !p || !p->renderPass || !color || !width || !height ||
-        (p->hasDepth && !depth) || (!p->hasDepth && depth)) return ISABELL_ERROR_INITIALIZATION_FAILED;
+        p->colorCount!=1 || p->samples!=ISABELL_SAMPLE_COUNT_1_BIT || (p->hasDepth && !depth) || (!p->hasDepth && depth)) return ISABELL_ERROR_INITIALIZATION_FAILED;
     IsabellImageView views[2] = {color, depth};
     IsabellFramebufferCreateInfo info = {0};
     info.sType = ISABELL_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
@@ -172,6 +194,24 @@ IsabellResult isabellCreateDepthFramebuffer(const IsabellGraphicsDevice* device,
     return create_framebuffer(device, p, color, depth, width, height, out);
 }
 
+IsabellResult isabellCreateMultiColorFramebuffer(const IsabellGraphicsDevice* d,
+    const IsabellGraphicsPipeline* p,const IsabellImageView* views,uint32_t count,
+    uint32_t width,uint32_t height,IsabellFramebuffer* out) {
+    if (!out) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    *out=ISABELL_NULL_HANDLE;
+    if (!d || !d->handle || !p || !p->renderPass || p->samples!=ISABELL_SAMPLE_COUNT_1_BIT ||
+        !views || !width || !height || count!=p->colorCount+(p->hasDepth?1:0))
+        return ISABELL_ERROR_INITIALIZATION_FAILED;
+    for (uint32_t i=0;i<count;i++) if (!views[i]) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    IsabellFramebufferCreateInfo info={0};
+    info.sType=ISABELL_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+    info.renderPass=p->renderPass; info.attachmentCount=count; info.pAttachments=views;
+    info.width=width; info.height=height; info.layers=1;
+    IsabellResult r=isabellCreateFramebuffer(d->handle,&info,NULL,out);
+    if (r!=ISABELL_SUCCESS) *out=ISABELL_NULL_HANDLE;
+    return r;
+}
+
 void isabellDestroyColorFramebuffer(const IsabellGraphicsDevice* device, IsabellFramebuffer framebuffer) {
     if (device && device->handle && framebuffer) isabellDestroyFramebuffer(device->handle, framebuffer, NULL);
 }
@@ -179,14 +219,15 @@ void isabellDestroyColorFramebuffer(const IsabellGraphicsDevice* device, Isabell
 void isabellCmdBeginColorPass(IsabellCommandBuffer command, const IsabellGraphicsPipeline* p,
     IsabellFramebuffer framebuffer, uint32_t width, uint32_t height, const float clear[4]) {
     if (!command || !p || !p->pipeline || !framebuffer || !width || !height || !clear) return;
-    IsabellClearValue values[2] = {{0}, {0}};
+    IsabellClearValue values[4] = {{0}};
     memcpy(values[0].color.float32, clear, sizeof(values[0].color.float32));
-    values[1].depthStencil.depth = 1.0f;
+    for (uint32_t i=1;i<p->colorCount;i++) memcpy(values[i].color.float32,clear,sizeof(values[i].color.float32));
+    if (p->hasDepth) values[p->colorCount].depthStencil.depth = 1.0f;
     IsabellRenderPassBeginInfo begin = {0};
     begin.sType = ISABELL_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
     begin.renderPass = p->renderPass; begin.framebuffer = framebuffer;
     begin.renderArea.extent.width = width; begin.renderArea.extent.height = height;
-    begin.clearValueCount = p->hasDepth ? 2 : 1; begin.pClearValues = values;
+    begin.clearValueCount = p->colorCount+(p->hasDepth?1:0); begin.pClearValues = values;
     isabellCmdBeginRenderPass(command, &begin, ISABELL_SUBPASS_CONTENTS_INLINE);
     isabellCmdBindPipeline(command, ISABELL_PIPELINE_BIND_POINT_GRAPHICS, p->pipeline);
     IsabellViewport viewport = {0, 0, (float)width, (float)height, 0, 1};

@@ -12,7 +12,7 @@ typedef enum IsabellBlendMode {
     ISABELL_BLEND_ADDITIVE
 } IsabellBlendMode;
 
-/* Single color attachment, triangle-list pipeline with dynamic viewport/scissor. */
+/* Triangle-list pipeline with dynamic viewport/scissor. */
 typedef struct IsabellGraphicsPipelineDesc {
     IsabellShaderModule vertexShader;
     IsabellShaderModule fragmentShader;
@@ -37,6 +37,11 @@ typedef struct IsabellGraphicsPipelineDesc {
     int disableDepthWrite;
     /* Optional reusable pipeline cache. */
     IsabellPipelineCache cache;
+    /* Zero or 1 means single sample. Larger counts require a resolve attachment. */
+    IsabellSampleCountFlagBits samples;
+    /* Optional additional color attachments, up to two. Single-sample only. */
+    uint32_t extraColorCount;
+    const IsabellFormat* extraColorFormats;
 } IsabellGraphicsPipelineDesc;
 
 typedef struct IsabellGraphicsPipeline {
@@ -44,6 +49,8 @@ typedef struct IsabellGraphicsPipeline {
     IsabellPipelineLayout layout;
     IsabellPipeline pipeline;
     int hasDepth;
+    IsabellSampleCountFlagBits samples;
+    uint32_t colorCount;
 } IsabellGraphicsPipeline;
 
 /* Shader modules may be released after successful pipeline creation. */
@@ -57,6 +64,10 @@ IsabellResult isabellCreateColorFramebuffer(const IsabellGraphicsDevice* device,
 IsabellResult isabellCreateDepthFramebuffer(const IsabellGraphicsDevice* device,
     const IsabellGraphicsPipeline* pipeline, IsabellImageView colorView, IsabellImageView depthView,
     uint32_t width, uint32_t height, IsabellFramebuffer* out);
+/* Views are ordered color attachments first, then depth if present. */
+IsabellResult isabellCreateMultiColorFramebuffer(const IsabellGraphicsDevice* device,
+    const IsabellGraphicsPipeline* pipeline,const IsabellImageView* views,uint32_t count,
+    uint32_t width,uint32_t height,IsabellFramebuffer* out);
 void isabellDestroyColorFramebuffer(const IsabellGraphicsDevice* device, IsabellFramebuffer framebuffer);
 
 /* Record inside an already begun command buffer. */

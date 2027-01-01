@@ -1,5 +1,6 @@
 #include "isabell_window.h"
 #include "isabell_render.h"
+#include "isabell_msaa.h"
 #include "isabell_graph.h"
 #include "isabell_image_graph.h"
 #include "isabell_resources.h"
@@ -7,7 +8,7 @@
 #include <stdlib.h>
 
 typedef struct PostFrame {
-    IsabellRenderTarget target;
+    IsabellMsaaTarget target;
     IsabellFramebuffer screen;
     IsabellDescriptorResource descriptors;
     IsabellGpuTimer timer;
@@ -34,7 +35,7 @@ static void release_frames(void* data) {
         isabellDestroyGpuTimer(d->device,&f->timer);
         isabellDestroyDescriptorResource(d->device,&f->descriptors);
         isabellDestroyColorFramebuffer(d->device,f->screen);
-        isabellDestroyRenderTarget(d->device,&f->target);
+        isabellDestroyMsaaTarget(d->device,&f->target);
     }
     free(d->frames); d->frames=NULL; d->count=0;
     isabellDestroyGraphicsPipelineResource(d->device,&d->post);
@@ -66,6 +67,7 @@ static IsabellResult record_post(IsabellCommandBuffer cmd,uint32_t index,void* d
         IsabellGraphicsPipelineDesc desc={0};
         desc.vertexShader=d->shaders[0]; desc.fragmentShader=d->shaders[1];
         desc.colorFormat=ISABELL_FORMAT_R16G16B16A16_SFLOAT;
+        desc.samples=ISABELL_SAMPLE_COUNT_4_BIT;
         desc.finalLayout=ISABELL_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         r=isabellCreateGraphicsPipelineResource(d->device,&desc,&d->scene);
         if (r!=ISABELL_SUCCESS) return r;
@@ -75,11 +77,11 @@ static IsabellResult record_post(IsabellCommandBuffer cmd,uint32_t index,void* d
         d->count=images.count;
         for (uint32_t i=0;i<d->count;i++) {
             PostFrame* f=&d->frames[i];
-            r=isabellCreateRenderTarget(d->physical,d->device,&d->scene,images.extent.width,images.extent.height,
+            r=isabellCreateMsaaTarget(d->physical,d->device,&d->scene,images.extent.width,images.extent.height,
                 ISABELL_FORMAT_R16G16B16A16_SFLOAT,ISABELL_FORMAT_UNDEFINED,&f->target);
             if (r==ISABELL_SUCCESS) r=isabellCreateDescriptorResource(d->device,&binding,1,&f->descriptors);
             if (r!=ISABELL_SUCCESS) { release_frames(d); return r; }
-            isabellWriteTextureDescriptor(d->device,f->descriptors.set,0,f->target.color.view,d->sampler);
+            isabellWriteTextureDescriptor(d->device,f->descriptors.set,0,f->target.resolve.view,d->sampler);
             /* Timestamp support is optional. */
             isabellCreateGpuTimer(d->physical,d->device,&f->timer);
         }
@@ -108,7 +110,7 @@ static IsabellResult record_post(IsabellCommandBuffer cmd,uint32_t index,void* d
         isabellCmdBeginGpuTimer(cmd,&f->timer); f->timerUsed=1;
     }
     IsabellGraphImage image={0};
-    image.image=f->target.color.image;
+    image.image=f->target.resolve.image;
     image.range.aspectMask=ISABELL_IMAGE_ASPECT_COLOR_BIT;
     image.range.levelCount=image.range.layerCount=1;
     image.initialState=ISABELL_GRAPH_UNDEFINED;

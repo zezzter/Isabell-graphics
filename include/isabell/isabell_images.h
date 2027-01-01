@@ -15,12 +15,18 @@ typedef struct IsabellImageResource {
 /* GPU work using the resource must be complete before destruction. */
 IsabellResult isabellCreateDepthImage(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* device,
     uint32_t width, uint32_t height, IsabellFormat format, IsabellImageResource* out);
+IsabellResult isabellCreateMultisampleImage(IsabellPhysicalDevice physical,const IsabellGraphicsDevice* device,
+    uint32_t width,uint32_t height,IsabellFormat format,IsabellSampleCountFlagBits samples,int depth,IsabellImageResource* out);
 /* A sampled color attachment for offscreen passes and render textures. */
 IsabellResult isabellCreateRenderImage(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* device,
     uint32_t width, uint32_t height, IsabellFormat format, IsabellImageResource* out);
 /* Uploads tightly packed RGBA8 pixels and waits for the graphics queue. */
 IsabellResult isabellCreateTextureRGBA8(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* device,
     uint32_t width, uint32_t height, const void* pixels, size_t bytes, IsabellImageResource* out);
+/* Uploads tightly packed RGBA float levels, largest first. Each level is
+   max(1,width>>level) by max(1,height>>level). */
+IsabellResult isabellCreateTextureRGBA32FLevels(IsabellPhysicalDevice physical,const IsabellGraphicsDevice* device,
+    uint32_t width,uint32_t height,uint32_t levels,const float* pixels,size_t bytes,IsabellImageResource* out);
 /* Generates a full mip chain. Requires linear blit support for RGBA8. */
 IsabellResult isabellCreateMipTextureRGBA8(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* device,
     uint32_t width, uint32_t height, const void* pixels, size_t bytes, uint32_t* mipLevels, IsabellImageResource* out);

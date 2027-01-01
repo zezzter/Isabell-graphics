@@ -19,7 +19,7 @@ void isabellDestroyImageResource(const IsabellGraphicsDevice* d, IsabellImageRes
 
 static IsabellResult create_image(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* d,
     uint32_t width, uint32_t height, IsabellFormat format, IsabellImageUsageFlags usage,
-    IsabellImageAspectFlags aspect, uint32_t levels, IsabellImageResource* out) {
+    IsabellImageAspectFlags aspect, uint32_t levels, IsabellSampleCountFlagBits samples, IsabellImageResource* out) {
     if (!out) return ISABELL_ERROR_INITIALIZATION_FAILED;
     memset(out, 0, sizeof(*out));
     if (!physical || !d || !d->handle || !width || !height) return ISABELL_ERROR_INITIALIZATION_FAILED;
@@ -27,7 +27,7 @@ static IsabellResult create_image(IsabellPhysicalDevice physical, const IsabellG
     info.sType = ISABELL_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
     info.imageType = ISABELL_IMAGE_TYPE_2D; info.format = format;
     info.extent.width = width; info.extent.height = height; info.extent.depth = 1;
-    info.mipLevels = levels; info.arrayLayers = 1; info.samples = ISABELL_SAMPLE_COUNT_1_BIT;
+    info.mipLevels = levels; info.arrayLayers = 1; info.samples = samples;
     info.tiling = ISABELL_IMAGE_TILING_OPTIMAL; info.usage = usage;
     info.sharingMode = ISABELL_SHARING_MODE_EXCLUSIVE; info.initialLayout = ISABELL_IMAGE_LAYOUT_UNDEFINED;
     IsabellResult r = isabellCreateImage(d->handle, &info, NULL, &out->image);
@@ -62,7 +62,7 @@ IsabellResult isabellCreateDepthImage(IsabellPhysicalDevice physical, const Isab
     if (format != ISABELL_FORMAT_D32_SFLOAT && format != ISABELL_FORMAT_D16_UNORM)
         return ISABELL_ERROR_FORMAT_NOT_SUPPORTED;
     return create_image(physical, d, width, height, format, ISABELL_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
-        ISABELL_IMAGE_ASPECT_DEPTH_BIT, 1, out);
+        ISABELL_IMAGE_ASPECT_DEPTH_BIT, 1, ISABELL_SAMPLE_COUNT_1_BIT, out);
 }
 
 IsabellResult isabellCreateRenderImage(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* d,
@@ -76,7 +76,7 @@ IsabellResult isabellCreateRenderImage(IsabellPhysicalDevice physical, const Isa
     if ((props.optimalTilingFeatures & needed) != needed) return ISABELL_ERROR_FORMAT_NOT_SUPPORTED;
     return create_image(physical, d, width, height, format,
         ISABELL_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | ISABELL_IMAGE_USAGE_SAMPLED_BIT | ISABELL_IMAGE_USAGE_TRANSFER_SRC_BIT,
-        ISABELL_IMAGE_ASPECT_COLOR_BIT, 1, out);
+        ISABELL_IMAGE_ASPECT_COLOR_BIT, 1, ISABELL_SAMPLE_COUNT_1_BIT, out);
 }
 
 static IsabellResult create_texture(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* d,
@@ -101,7 +101,7 @@ static IsabellResult create_texture(IsabellPhysicalDevice physical, const Isabel
     }
     IsabellResult r = create_image(physical, d, width, height, ISABELL_FORMAT_R8G8B8A8_UNORM,
         ISABELL_IMAGE_USAGE_TRANSFER_DST_BIT | ISABELL_IMAGE_USAGE_SAMPLED_BIT |
-        (levels > 1 ? ISABELL_IMAGE_USAGE_TRANSFER_SRC_BIT : 0), ISABELL_IMAGE_ASPECT_COLOR_BIT, levels, out);
+        (levels > 1 ? ISABELL_IMAGE_USAGE_TRANSFER_SRC_BIT : 0), ISABELL_IMAGE_ASPECT_COLOR_BIT, levels, ISABELL_SAMPLE_COUNT_1_BIT, out);
     if (r != ISABELL_SUCCESS) return r;
     IsabellBuffer buffer = ISABELL_NULL_HANDLE;
     IsabellDeviceMemory memory = ISABELL_NULL_HANDLE;
@@ -213,4 +213,137 @@ IsabellResult isabellCreateSamplerResource(const IsabellGraphicsDevice* d, Isabe
 }
 void isabellDestroySamplerResource(const IsabellGraphicsDevice* d, IsabellSampler sampler) {
     if (d && d->handle && sampler) isabellDestroySampler(d->handle, sampler, NULL);
+}
+
+#include "isabell_pool.h"
+IsabellResult isabellCreateTextureRGBA32FLevels(IsabellPhysicalDevice p,const IsabellGraphicsDevice* d,
+    uint32_t w,uint32_t h,uint32_t levels,const float* pixels,size_t bytes,IsabellImageResource* out) {
+    if (!out) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    memset(out,0,sizeof(*out));
+    if (!p || !d || !d->handle || !w || !h || !levels || levels>32 || !pixels) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    size_t total=0; uint32_t x=w,y=h;
+    IsabellBufferImageCopy copies[32]={{0}};
+    for (uint32_t i=0;i<levels;i++) {
+        if (x>SIZE_MAX/16/y || total>SIZE_MAX-(size_t)x*y*16) return ISABELL_ERROR_INITIALIZATION_FAILED;
+        copies[i].bufferOffset=total;
+        copies[i].imageSubresource.aspectMask=ISABELL_IMAGE_ASPECT_COLOR_BIT;
+        copies[i].imageSubresource.mipLevel=i; copies[i].imageSubresource.layerCount=1;
+        copies[i].imageExtent.width=x; copies[i].imageExtent.height=y; copies[i].imageExtent.depth=1;
+        total+=(size_t)x*y*16;
+        if (x==1 && y==1 && i+1<levels) return ISABELL_ERROR_INITIALIZATION_FAILED;
+        x=x>1?x/2:1; y=y>1?y/2:1;
+    }
+    if (total!=bytes) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    IsabellResult r=create_image(p,d,w,h,ISABELL_FORMAT_R32G32B32A32_SFLOAT,
+        ISABELL_IMAGE_USAGE_TRANSFER_DST_BIT|ISABELL_IMAGE_USAGE_SAMPLED_BIT,ISABELL_IMAGE_ASPECT_COLOR_BIT,levels,ISABELL_SAMPLE_COUNT_1_BIT,out);
+    if (r!=ISABELL_SUCCESS) return r;
+    IsabellBufferPool* pool=NULL; IsabellBufferSlice slice={0}; IsabellCommands cmd={0};
+    r=isabellCreateBufferPool(p,d,bytes,ISABELL_BUFFER_USAGE_TRANSFER_SRC_BIT,&pool);
+    if (r==ISABELL_SUCCESS) r=isabellAllocatePoolSlice(pool,bytes,4,&slice);
+    if (r==ISABELL_SUCCESS) { memcpy(slice.mapped,pixels,bytes); r=isabellCreateCommands(d,&cmd); }
+    if (r==ISABELL_SUCCESS) r=isabellBeginCommands(&cmd);
+    if (r==ISABELL_SUCCESS) {
+        IsabellImageMemoryBarrier b={0};
+        b.sType=ISABELL_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        b.oldLayout=ISABELL_IMAGE_LAYOUT_UNDEFINED; b.newLayout=ISABELL_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        b.dstAccessMask=ISABELL_ACCESS_TRANSFER_WRITE_BIT;
+        b.srcQueueFamilyIndex=b.dstQueueFamilyIndex=ISABELL_QUEUE_FAMILY_IGNORED;
+        b.image=out->image; b.subresourceRange.aspectMask=ISABELL_IMAGE_ASPECT_COLOR_BIT;
+        b.subresourceRange.levelCount=levels; b.subresourceRange.layerCount=1;
+        isabellCmdPipelineBarrier(cmd.buffer,ISABELL_PIPELINE_STAGE_TOP_OF_PIPE_BIT,ISABELL_PIPELINE_STAGE_TRANSFER_BIT,
+            0,0,NULL,0,NULL,1,&b);
+        isabellCmdCopyBufferToImage(cmd.buffer,isabellGetPoolBuffer(pool),out->image,ISABELL_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,levels,copies);
+        b.oldLayout=ISABELL_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; b.newLayout=ISABELL_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        b.srcAccessMask=ISABELL_ACCESS_TRANSFER_WRITE_BIT; b.dstAccessMask=ISABELL_ACCESS_SHADER_READ_BIT;
+        isabellCmdPipelineBarrier(cmd.buffer,ISABELL_PIPELINE_STAGE_TRANSFER_BIT,ISABELL_PIPELINE_STAGE_ALL_GRAPHICS_BIT,
+            0,0,NULL,0,NULL,1,&b);
+        r=isabellEndCommands(&cmd);
+    }
+    if (r==ISABELL_SUCCESS) r=isabellSubmitCommands(d,&cmd);
+    isabellDestroyCommands(d,&cmd); isabellDestroyBufferPool(pool);
+    if (r!=ISABELL_SUCCESS) isabellDestroyImageResource(d,out);
+    return r;
+}
+
+IsabellResult isabellCreateMultisampleImage(IsabellPhysicalDevice p,const IsabellGraphicsDevice* d,
+    uint32_t w,uint32_t h,IsabellFormat format,IsabellSampleCountFlagBits samples,int depth,IsabellImageResource* out) {
+    if (!out) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    memset(out,0,sizeof(*out));
+    if (samples!=ISABELL_SAMPLE_COUNT_2_BIT && samples!=ISABELL_SAMPLE_COUNT_4_BIT &&
+        samples!=ISABELL_SAMPLE_COUNT_8_BIT && samples!=ISABELL_SAMPLE_COUNT_16_BIT &&
+        samples!=ISABELL_SAMPLE_COUNT_32_BIT && samples!=ISABELL_SAMPLE_COUNT_64_BIT)
+        return ISABELL_ERROR_INITIALIZATION_FAILED;
+    return create_image(p,d,w,h,format,depth?ISABELL_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT:
+        ISABELL_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,depth?ISABELL_IMAGE_ASPECT_DEPTH_BIT:ISABELL_IMAGE_ASPECT_COLOR_BIT,
+        1,samples,out);
+}
+
+#include "isabell_streaming.h"
+void isabellDestroyStreamTexture(const IsabellGraphicsDevice* d,IsabellStreamTexture* t) {
+    if (!t) return;
+    isabellDestroyImageResource(d,&t->image); memset(t,0,sizeof(*t));
+}
+IsabellResult isabellCreateStreamTexture(IsabellPhysicalDevice p,const IsabellGraphicsDevice* d,
+    uint32_t w,uint32_t h,IsabellStreamTexture* out) {
+    if (!out) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    memset(out,0,sizeof(*out));
+    if (!w || !h) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    uint32_t levels=1,x=w,y=h;
+    while (x>1 || y>1) { x=x>1?x/2:1; y=y>1?y/2:1; ++levels; }
+    IsabellResult r=create_image(p,d,w,h,ISABELL_FORMAT_R8G8B8A8_UNORM,
+        ISABELL_IMAGE_USAGE_TRANSFER_DST_BIT|ISABELL_IMAGE_USAGE_SAMPLED_BIT,ISABELL_IMAGE_ASPECT_COLOR_BIT,
+        levels,ISABELL_SAMPLE_COUNT_1_BIT,&out->image);
+    if (r!=ISABELL_SUCCESS) return r;
+    /* No view is exposed until at least one mip has been uploaded. */
+    isabellDestroyImageView(d->handle,out->image.view,NULL); out->image.view=ISABELL_NULL_HANDLE;
+    out->width=w; out->height=h; out->levels=levels; out->firstResident=levels;
+    return r;
+}
+IsabellResult isabellStreamNextMip(IsabellPhysicalDevice p,const IsabellGraphicsDevice* d,
+    IsabellStreamTexture* t,const void* pixels,size_t bytes) {
+    if (!p || !d || !d->handle || !t || !t->image.image || !t->firstResident || !pixels)
+        return ISABELL_ERROR_INITIALIZATION_FAILED;
+    uint32_t level=t->firstResident-1,w=t->width>>level,h=t->height>>level;
+    if (!w) w=1; if (!h) h=1;
+    if (w>SIZE_MAX/4/h || bytes!=(size_t)w*h*4) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    IsabellBufferPool* staging=NULL; IsabellBufferSlice slice={0}; IsabellCommands cmd={0};
+    IsabellResult r=isabellCreateBufferPool(p,d,bytes,ISABELL_BUFFER_USAGE_TRANSFER_SRC_BIT,&staging);
+    if (r==ISABELL_SUCCESS) r=isabellAllocatePoolSlice(staging,bytes,4,&slice);
+    if (r==ISABELL_SUCCESS) { memcpy(slice.mapped,pixels,bytes); r=isabellCreateCommands(d,&cmd); }
+    if (r==ISABELL_SUCCESS) r=isabellBeginCommands(&cmd);
+    if (r==ISABELL_SUCCESS) {
+        IsabellImageMemoryBarrier b={0};
+        b.sType=ISABELL_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        b.oldLayout=ISABELL_IMAGE_LAYOUT_UNDEFINED; b.newLayout=ISABELL_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        b.dstAccessMask=ISABELL_ACCESS_TRANSFER_WRITE_BIT;
+        b.srcQueueFamilyIndex=b.dstQueueFamilyIndex=ISABELL_QUEUE_FAMILY_IGNORED;
+        b.image=t->image.image; b.subresourceRange.aspectMask=ISABELL_IMAGE_ASPECT_COLOR_BIT;
+        b.subresourceRange.baseMipLevel=level; b.subresourceRange.levelCount=b.subresourceRange.layerCount=1;
+        isabellCmdPipelineBarrier(cmd.buffer,ISABELL_PIPELINE_STAGE_TOP_OF_PIPE_BIT,ISABELL_PIPELINE_STAGE_TRANSFER_BIT,
+            0,0,NULL,0,NULL,1,&b);
+        IsabellBufferImageCopy copy={0}; copy.bufferOffset=slice.offset;
+        copy.imageSubresource.aspectMask=ISABELL_IMAGE_ASPECT_COLOR_BIT;
+        copy.imageSubresource.mipLevel=level; copy.imageSubresource.layerCount=1;
+        copy.imageExtent.width=w; copy.imageExtent.height=h; copy.imageExtent.depth=1;
+        isabellCmdCopyBufferToImage(cmd.buffer,isabellGetPoolBuffer(staging),t->image.image,ISABELL_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
+        b.oldLayout=ISABELL_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; b.newLayout=ISABELL_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        b.srcAccessMask=ISABELL_ACCESS_TRANSFER_WRITE_BIT; b.dstAccessMask=ISABELL_ACCESS_SHADER_READ_BIT;
+        isabellCmdPipelineBarrier(cmd.buffer,ISABELL_PIPELINE_STAGE_TRANSFER_BIT,ISABELL_PIPELINE_STAGE_ALL_GRAPHICS_BIT,
+            0,0,NULL,0,NULL,1,&b);
+        r=isabellEndCommands(&cmd);
+    }
+    if (r==ISABELL_SUCCESS) r=isabellSubmitCommands(d,&cmd);
+    isabellDestroyCommands(d,&cmd); isabellDestroyBufferPool(staging);
+    if (r!=ISABELL_SUCCESS) return r;
+    IsabellImageViewCreateInfo view={0};
+    view.sType=ISABELL_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO; view.image=t->image.image;
+    view.viewType=ISABELL_IMAGE_VIEW_TYPE_2D; view.format=ISABELL_FORMAT_R8G8B8A8_UNORM;
+    view.subresourceRange.aspectMask=ISABELL_IMAGE_ASPECT_COLOR_BIT;
+    view.subresourceRange.baseMipLevel=level; view.subresourceRange.levelCount=t->levels-level;
+    view.subresourceRange.layerCount=1;
+    IsabellImageView replacement=ISABELL_NULL_HANDLE;
+    r=isabellCreateImageView(d->handle,&view,NULL,&replacement);
+    if (r!=ISABELL_SUCCESS) return r;
+    if (t->image.view) isabellDestroyImageView(d->handle,t->image.view,NULL);
+    t->image.view=replacement; t->firstResident=level; return r;
 }

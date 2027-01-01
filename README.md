@@ -281,8 +281,8 @@ frame selection and a rectangle helper for quad batches. Atlas frames assume a
 regular grid without padding or spacing. Sprite positions are clip coordinates.
 
 The CPU helper tests and the post-processing and indirect cube demos cover
-these paths. GPU graph transitions for buffers, compute sampling, queue-family
-ownership and aliased images remain outside this helper's scope.
+these paths. Buffer transitions are available through the separate buffer graph below.
+Compute sampling, queue-family ownership and aliased images remain outside the image graph helper's scope.
 
 ## GPU buffer arenas, compute and pipeline caches
 
@@ -321,8 +321,8 @@ Visible ID order is unspecified.
 `<isabell/isabell_pbr.h>` provides static linear-color metallic/roughness
 materials. The example shaders implement direct GGX lighting and a simple
 ambient term. Normal transformation assumes rigid or uniform-scale models.
-Environment lighting, textured material maps and prefiltered IBL remain future
-work.
+The IBL example below adds prefiltered environment lighting. Textured material
+maps remain future work.
 
 ```sh
 cmake --build build --target isabell_window_culling isabell_window_pbr isabell_shaders
@@ -351,3 +351,55 @@ The example uses a fixed directional light and diffuse shading.
 cmake --build build --target isabell_window_cascades isabell_shaders
 ./build/isabell_window_cascades build/shaders/shadow.vert.spv build/shaders/shadow.frag.spv build/shaders/cascade_lit.vert.spv build/shaders/cascade_lit.frag.spv
 ```
+
+## 3D rendering features
+
+The following modules extend the initial 3D renderer. They are building blocks
+for an engine and require application-level scene and resource management.
+
+- `isabell_ibl.h` bakes diffuse irradiance and GGX-prefiltered specular mip
+  levels from a linear HDR equirectangular image on the CPU. The sample shader
+  uses an analytic BRDF approximation. Bake offline or at loading time.
+- `isabell_skinning.h` dispatches four-weight GPU skinning. Supply valid joint
+  indices for all four slots, normalized weights and column-major skin matrices.
+  Its output is ready for vertex input on the same graphics/compute queue.
+- `isabell_streaming.h` uploads RGBA8 mips from coarse to fine. Each upload
+  waits for the graphics queue and replaces the image view. Rebind descriptors
+  after each upload. The full image allocation remains resident in VRAM.
+- `isabell_msaa.h` creates multisampled color/depth targets and a resolved
+  texture. The post example uses a 4x MSAA HDR target and tone mapping. Check
+  format and sample-count support on the target device.
+- `isabell_pipeline.h` supports up to three single-sample color attachments.
+  The deferred example writes albedo, world normals/roughness and positions
+  into a G-buffer, then performs lighting, screen-space ambient occlusion
+  and screen-space reflections. The effects use a small fixed sample budget
+  and cannot reflect off-screen geometry.
+- `isabell_buffer_graph.h` inserts barriers for declared buffer ranges on a
+  single queue. Passes own transitions from their entry to exit states.
+  Ranges must not overlap. Dependency ordering is explicit.
+- `isabell_reflection.h` reflects fixed-size descriptor bindings from SPIR-V
+  and merges stages. Runtime arrays, push constants and vertex attributes
+  require separate handling.
+- `isabell_advanced.h` provides an opt-in Vulkan 1.2 context, a compute queue
+  and a partially bound texture table. Create the context with
+  `isabellCreateContext12` before requesting bindless support. Check the
+  returned result and `separateCompute` for hardware support. The default
+  window device does not enable these optional features. Bindless descriptor
+  updates require completed GPU use. Async submissions require application
+  semaphores and resource ownership transfers or concurrent sharing. The
+  compute pipeline helper is `isabellCreateAsyncComputePipeline`.
+
+Build the examples and shaders with a GLSL compiler installed.
+
+```sh
+cmake --build build --target isabell_window_ibl isabell_window_deferred isabell_window_post isabell_shaders
+./build/isabell_window_ibl build/shaders/pbr.vert.spv build/shaders/pbr_ibl.frag.spv
+./build/isabell_window_deferred build/shaders/pbr.vert.spv build/shaders/gbuffer.frag.spv build/shaders/post.vert.spv build/shaders/deferred.frag.spv
+./build/isabell_window_post build/shaders/triangle.vert.spv build/shaders/triangle.frag.spv build/shaders/post.vert.spv build/shaders/post.frag.spv
+./build/isabell_gpu_features_test build/shaders/skinning.comp.spv
+ctest --test-dir build --output-on-failure
+```
+
+The manual GPU test verifies skinning by readback, mip uploads and SPIR-V
+reflection. It also checks bindless allocation and compute submission when
+supported. Performance and memory usage depend on the workload and driver.
