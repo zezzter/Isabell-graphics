@@ -26,10 +26,11 @@ void main() {
     for(uint i=0u;i<range.y;i++) {
         Light l=lights[indices[range.x+i]];
         vec3 delta=l.positionRadius.xyz-p.xyz;
-        float d=length(delta),r=l.positionRadius.w;
-        if(r<=0.0 || d>=r || d<0.0001) continue;
-        float fall=1.0-d/r;
-        sum+=l.colorIntensity.rgb*max(l.colorIntensity.w,0.0)*fall*fall*max(dot(n,delta/d),0.0);
+        float d2=dot(delta,delta),r=l.positionRadius.w;
+        if(r<=0.0 || d2>=r*r || d2<0.00000001) continue;
+        float invD=inversesqrt(d2);
+        float fall=1.0-1.0/(invD*r);
+        sum+=l.colorIntensity.rgb*max(l.colorIntensity.w,0.0)*fall*fall*max(dot(n,delta)*invD,0.0);
     }
     color=vec4(texture(albedoMap,uv).rgb*sum/3.14159265,1);
 }

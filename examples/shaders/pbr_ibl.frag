@@ -1,5 +1,6 @@
 #version 450
 const float PI=3.14159265359;
+float pow5(float x) { float x2=x*x; return x2*x2*x; }
 layout(location=0) in vec3 worldNormal;
 layout(location=1) in vec3 worldPosition;
 layout(location=0) out vec4 color;
@@ -30,7 +31,7 @@ float geometryTerm(float nv,float roughness) {
     return nv/max(nv*(1.0-k)+k,0.000001);
 }
 vec3 fresnel(float hv,vec3 f0) {
-    return f0+(1.0-f0)*pow(clamp(1.0-hv,0.0,1.0),5.0);
+    return f0+(1.0-f0)*pow5(clamp(1.0-hv,0.0,1.0));
 }
 void main() {
     vec3 n=normalize(worldNormal), v=normalize(material.eye.xyz-worldPosition);
@@ -45,7 +46,7 @@ void main() {
     vec3 diffuse=(1.0-f)*(1.0-metal)*base/PI;
     vec3 direct=(diffuse+spec)*nl*material.light.w;
     vec3 f0=mix(vec3(0.04),base,metal);
-    vec3 ambientF=f0+(max(vec3(1.0-rough),f0)-f0)*pow(1.0-nv,5.0);
+    vec3 ambientF=f0+(max(vec3(1.0-rough),f0)-f0)*pow5(1.0-nv);
     vec3 irradiance=texture(irradianceMap,envUV(n)).rgb;
     vec3 diffuseIBL=irradiance*base*(1.0-ambientF)*(1.0-metal);
     vec3 reflected=reflect(-v,n);

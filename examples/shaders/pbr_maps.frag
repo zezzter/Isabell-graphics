@@ -1,5 +1,6 @@
 #version 450
 const float PI=3.14159265359;
+float pow5(float x) { float x2=x*x; return x2*x2*x; }
 layout(location=0) in vec3 worldNormal;
 layout(location=1) in vec3 worldPosition;
 layout(location=2) in vec2 uv;
@@ -39,8 +40,8 @@ void main() {
     vec3 v=normalize(material.eye.xyz-worldPosition),l=normalize(material.light.xyz),h=normalize(v+l);
     float nv=max(dot(n,v),0.0),nl=max(dot(n,l),0.0),nh=max(dot(n,h),0.0);
     vec3 f0=mix(vec3(0.04),base.rgb,metal);
-    vec3 f=f0+(1.0-f0)*pow(clamp(1.0-max(dot(h,v),0.0),0.0,1.0),5.0);
-    float a2=pow(rough,4.0),d=nh*nh*(a2-1.0)+1.0;
+    vec3 f=f0+(1.0-f0)*pow5(clamp(1.0-max(dot(h,v),0.0),0.0,1.0));
+    float a=rough*rough,a2=a*a,d=nh*nh*(a2-1.0)+1.0;
     float distribution=a2/max(PI*d*d,0.000001);
     vec3 spec=distribution*geometry(nv,rough)*geometry(nl,rough)*f/max(4.0*nv*nl,0.0001);
     vec3 diffuse=(1.0-f)*(1.0-metal)*base.rgb/PI;
