@@ -1,6 +1,6 @@
 # Upstream and provenance
 
-The Isabell C core header is derived from [Khronos Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers), commit `b32b336a4e540ca06c830c48deee337b6f5bca20`. Copyright remains with the respective upstream holders. The upstream project offers Apache-2.0 or MIT for the included files. This copy uses Apache-2.0, included in [LICENSE](LICENSE). Original SPDX and copyright notices are retained in the header.
+The Isabell C core header is derived from [Khronos Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers), commit `b32b336a4e540ca06c830c48deee337b6f5bca20`. Copyright remains with the respective upstream holders. The upstream project offers Apache-2.0 or MIT for the included files. This copy uses Apache-2.0, included in [LICENSE](../LICENSE). Original SPDX and copyright notices are retained in the header.
 
 ## Changes
 
