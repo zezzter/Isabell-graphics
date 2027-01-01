@@ -61,6 +61,14 @@ and parameters with history targets at output resolution. These are building
 blocks for application-owned passes. See [screen effects](docs/SCREEN_EFFECTS.md)
 for bindings and limitations.
 
+## World streaming helpers
+
+The [world streaming API](include/isabell/isabell_world_stream.h) adds terrain
+skirts, hysteretic mesh LOD selection, joint keyframe sampling, decal edge
+fading and virtual-texture feedback deduplication. These CPU helpers complement
+the existing rendering shaders and page cache. See
+[world streaming](docs/WORLD_STREAMING.md) for integration details.
+
 ## Features
 
 The 1.x development series includes these building blocks.
