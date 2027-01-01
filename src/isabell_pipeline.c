@@ -57,11 +57,21 @@ IsabellResult isabellCreateGraphicsPipelineResource(const IsabellGraphicsDevice*
         dep.dstStageMask |= ISABELL_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | ISABELL_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
         dep.dstAccessMask |= ISABELL_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | ISABELL_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
     }
+    IsabellSubpassDependency deps[2] = {dep, {0}};
+    if (desc->finalLayout == ISABELL_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
+        deps[0].srcStageMask |= ISABELL_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+        deps[0].srcAccessMask |= ISABELL_ACCESS_SHADER_READ_BIT;
+        deps[1].srcSubpass = 0; deps[1].dstSubpass = ISABELL_SUBPASS_EXTERNAL;
+        deps[1].srcStageMask = ISABELL_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+        deps[1].srcAccessMask = ISABELL_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        deps[1].dstStageMask = ISABELL_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+        deps[1].dstAccessMask = ISABELL_ACCESS_SHADER_READ_BIT;
+    }
     IsabellRenderPassCreateInfo rp = {0};
     rp.sType = ISABELL_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
     rp.attachmentCount = depth ? 2 : 1; rp.pAttachments = attachments;
     rp.subpassCount = 1; rp.pSubpasses = &subpass;
-    rp.dependencyCount = 1; rp.pDependencies = &dep;
+    rp.dependencyCount = desc->finalLayout == ISABELL_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ? 2 : 1; rp.pDependencies = deps;
     IsabellResult r = isabellCreateRenderPass(d, &rp, NULL, &out->renderPass);
     if (r != ISABELL_SUCCESS) { out->renderPass = ISABELL_NULL_HANDLE; goto fail; }
     IsabellPipelineLayoutCreateInfo layout = {0};

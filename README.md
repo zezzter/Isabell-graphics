@@ -227,3 +227,35 @@ RGB already multiplied by alpha. For transparent 3D or 2.5D objects, set
 `disableDepthWrite` and draw back-to-front with depth testing enabled as needed.
 The renderer does not sort transparent geometry automatically. The batch
 window example demonstrates straight-alpha blending with overlapping quads.
+
+## Render features
+
+The public header `<isabell/isabell_render.h>` adds sampled render targets,
+shadow targets, a 2D camera matrix, orthographic projection, clipped scissors,
+indexed instancing and material binding. Material binding expects a compatible
+descriptor set and a fragment-stage vec4 push constant at the supplied offset.
+Use `isabellCmdClipRect` inside a pass and skip drawing if it returns zero.
+The pipeline's initial viewport and scissor cover the full framebuffer.
+
+Render targets use a pipeline with final layout
+`ISABELL_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL`. The render pass includes
+fragment-read dependencies. Use separate targets for frames that can overlap.
+The shadow example stores light-space depth in an R32 float color target with
+a depth attachment and samples it with a 3x3 filter. It uses a fixed bias and
+local-space normals for the cube lighting.
+
+`<isabell/isabell_graph.h>` orders up to 64 callbacks using explicit dependency
+bits and rejects cycles. Passes remain responsible for GPU resource transitions.
+GPU timers require a timestamp-capable graphics queue and a separate timer per
+in-flight use. Read results after completion or handle NOT_READY.
+
+The SDL2 examples exercise offscreen rendering, tone mapping with a small
+bright-neighbor filter, shadow mapping and GPU timestamps. Shader compilation
+requires glslc or glslangValidator.
+
+```sh
+cmake --build build --target isabell_window_post isabell_window_shadow isabell_shaders
+./build/isabell_window_post build/shaders/triangle.vert.spv build/shaders/triangle.frag.spv build/shaders/post.vert.spv build/shaders/post.frag.spv
+./build/isabell_window_shadow build/shaders/shadow.vert.spv build/shaders/shadow.frag.spv build/shaders/shadow_lit.vert.spv build/shaders/shadow_lit.frag.spv
+ctest --test-dir build --output-on-failure
+```

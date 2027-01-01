@@ -65,6 +65,20 @@ IsabellResult isabellCreateDepthImage(IsabellPhysicalDevice physical, const Isab
         ISABELL_IMAGE_ASPECT_DEPTH_BIT, 1, out);
 }
 
+IsabellResult isabellCreateRenderImage(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* d,
+    uint32_t width, uint32_t height, IsabellFormat format, IsabellImageResource* out) {
+    if (!out) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    memset(out, 0, sizeof(*out));
+    if (!physical || format == ISABELL_FORMAT_UNDEFINED) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    IsabellFormatProperties props;
+    isabellGetPhysicalDeviceFormatProperties(physical, format, &props);
+    IsabellFormatFeatureFlags needed = ISABELL_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | ISABELL_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+    if ((props.optimalTilingFeatures & needed) != needed) return ISABELL_ERROR_FORMAT_NOT_SUPPORTED;
+    return create_image(physical, d, width, height, format,
+        ISABELL_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | ISABELL_IMAGE_USAGE_SAMPLED_BIT | ISABELL_IMAGE_USAGE_TRANSFER_SRC_BIT,
+        ISABELL_IMAGE_ASPECT_COLOR_BIT, 1, out);
+}
+
 static IsabellResult create_texture(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* d,
     uint32_t width, uint32_t height, const void* pixels, size_t bytes, int mipmapped,
     uint32_t* mipLevels, IsabellImageResource* out) {
