@@ -84,7 +84,8 @@ void isabellBlendJointPoses(const IsabellJointPose* a,const IsabellJointPose* b,
         out[i]=p;
     }
 }
-static IsabellMat4 pose_matrix(const IsabellJointPose* p) {
+IsabellMat4 isabellJointPoseMatrix(const IsabellJointPose* p) {
+    if (!p) return isabellMatIdentity();
     float x=p->rotation[0],y=p->rotation[1],z=p->rotation[2],w=p->rotation[3];
     float n=sqrtf(x*x+y*y+z*z+w*w);
     if (n>1e-6f) { x/=n; y/=n; z/=n; w/=n; } else { x=y=z=0; w=1; }
@@ -99,7 +100,7 @@ int isabellBuildJointMatrices(const IsabellJointPose* poses,const int32_t* paren
     if ((!poses || !parents || !world) && count) return 0;
     for (size_t i=0;i<count;i++) if (parents[i]<-1 || (parents[i]>=0 && (size_t)parents[i]>=i)) return 0;
     for (size_t i=0;i<count;i++) {
-        IsabellMat4 local=pose_matrix(&poses[i]);
+        IsabellMat4 local=isabellJointPoseMatrix(&poses[i]);
         world[i]=parents[i]<0?local:isabellMatMultiply(world[parents[i]],local);
     }
     return 1;

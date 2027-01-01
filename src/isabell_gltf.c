@@ -14,7 +14,8 @@ static char* copy_string(const char* s) {
 }
 void isabellDestroyGltf(IsabellGltfAsset* a) {
     if (!a) return;
-    for (size_t i=0;i<a->primitiveCount;i++) { free(a->primitives[i].vertices); free(a->primitives[i].indices); }
+    for (size_t i=0;i<a->primitiveCount;i++) { free(a->primitives[i].vertices); free(a->primitives[i].indices);
+        free(a->primitives[i].joints); free(a->primitives[i].weights); }
     for (size_t i=0;i<a->imageCount;i++) { free(a->images[i].uri); free(a->images[i].mimeType); free(a->images[i].data); }
     free(a->primitives); free(a->materials); free(a->images); memset(a,0,sizeof(*a));
 }
@@ -39,6 +40,30 @@ static int unpack_attribute(const cgltf_accessor* a,size_t count,unsigned compon
         memcpy(dst,data+i*components,components*sizeof(float));
     }
     free(data); return ok;
+}
+static int load_influences(IsabellGltfPrimitive* out,const cgltf_accessor* joints,const cgltf_accessor* weights) {
+    if (!joints && !weights) return 1;
+    size_t n=out->vertexCount;
+    if (!joints || !weights || joints->count!=n || weights->count!=n ||
+        cgltf_num_components(joints->type)!=4 || cgltf_num_components(weights->type)!=4 ||
+        n>SIZE_MAX/(4*sizeof(float)) || n>SIZE_MAX/sizeof(*out->joints)) return 0;
+    float* tmp=malloc(n*4*sizeof(float));
+    out->joints=calloc(n,sizeof(*out->joints)); out->weights=calloc(n,sizeof(*out->weights));
+    if (!tmp || !out->joints || !out->weights) { free(tmp); return 0; }
+    if (cgltf_accessor_unpack_floats(joints,tmp,n*4)!=n*4) { free(tmp); return 0; }
+    for (size_t i=0;i<n;i++) for (int k=0;k<4;k++) {
+        float v=tmp[i*4+k];
+        if (!isfinite(v) || v<0 || v>65535 || floorf(v)!=v) { free(tmp); return 0; }
+        out->joints[i][k]=(uint32_t)v;
+    }
+    if (cgltf_accessor_unpack_floats(weights,tmp,n*4)!=n*4) { free(tmp); return 0; }
+    for (size_t i=0;i<n;i++) {
+        float sum=0;
+        for (int k=0;k<4;k++) { float v=tmp[i*4+k]; if (!isfinite(v) || v<0) { free(tmp); return 0; } sum+=v; }
+        if (!isfinite(sum) || sum<=1e-8f) { free(tmp); return 0; }
+        for (int k=0;k<4;k++) out->weights[i][k]=tmp[i*4+k]/sum;
+    }
+    free(tmp); return 1;
 }
 static void generate_normals(IsabellGltfPrimitive* p) {
     for (uint32_t i=0;i<p->indexCount;i+=3) {
@@ -113,7 +138,8 @@ int isabellLoadGltf(const char* path,IsabellGltfAsset* out) {
         o->vertices=calloc(pos->count,sizeof(*o->vertices)); o->indices=malloc(ni*sizeof(*o->indices));
         if (!o->vertices || !o->indices || !unpack_attribute(pos,pos->count,3,o->vertices,0) ||
             !unpack_attribute(normal,pos->count,3,o->vertices,1) ||
-            !unpack_attribute(uv,pos->count,2,o->vertices,2)) goto fail;
+            !unpack_attribute(uv,pos->count,2,o->vertices,2) ||
+            !load_influences(o,attribute(p,cgltf_attribute_type_joints),attribute(p,cgltf_attribute_type_weights))) goto fail;
         for (size_t k=0;k<ni;k++) {
             size_t index=p->indices?cgltf_accessor_read_index(p->indices,k):k;
             if (index>=pos->count) goto fail;
