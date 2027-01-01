@@ -127,6 +127,7 @@ IsabellResult isabellCreateGraphicsPipelineResource(const IsabellGraphicsDevice*
     IsabellPipelineColorBlendAttachmentState blend = {0};
     blend.colorWriteMask = ISABELL_COLOR_COMPONENT_R_BIT | ISABELL_COLOR_COMPONENT_G_BIT |
                            ISABELL_COLOR_COMPONENT_B_BIT | ISABELL_COLOR_COMPONENT_A_BIT;
+    if (desc->disableColorWrite) blend.colorWriteMask=0;
     if (desc->blendMode != ISABELL_BLEND_OPAQUE) {
         blend.blendEnable = ISABELL_TRUE;
         blend.srcColorBlendFactor = desc->blendMode == ISABELL_BLEND_PREMULTIPLIED ?

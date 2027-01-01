@@ -6,7 +6,7 @@
 
 Isabell is an upcoming graphics API designed to provide a clear, modern foundation for rendering. Built on Vulkan, the project aims to bring explicit GPU control together with a more approachable interface for graphics developers.
 
-> **Project status:** Early planning and development. The API is not yet available for production use. Design and feature plans may change.
+> **Project status:** Experimental implementation. The rendering helpers and demos are available for development and evaluation. Production readiness and API stability are not yet guaranteed.
 
 ## Repository layout
 
@@ -25,26 +25,39 @@ docs/             Upstream and compatibility notes
 - **Rendering performance** — Aim for low overhead and predictable GPU workloads.
 - **Developer experience** — Provide documentation and practical examples as the API develops.
 
-## Planned scope
+## Feature status
 
-The following areas are under consideration for the initial design:
+The 1.x development series currently includes the following building blocks.
+Each entry links to its public header where applicable.
 
-- Device and context initialization
-- GPU resource management for buffers, textures, and shaders
-- Command recording and submission
-- Rendering pipelines and presentation
-- Synchronization and error reporting
+| # | Feature | Implementation |
+|---|---|---|
+| 1 | PBR and image-based lighting | [PBR](include/isabell/isabell_pbr.h), [IBL](include/isabell/isabell_ibl.h) |
+| 2 | Cascaded directional shadows | [Cascades](include/isabell/isabell_cascades.h) |
+| 3 | GPU skinning | [Skinning](include/isabell/isabell_skinning.h) |
+| 4 | Compute pipelines | [Compute](include/isabell/isabell_compute.h) |
+| 5 | GPU-driven draws and frustum culling | [Culling](include/isabell/isabell_culling.h) |
+| 6 | Texture mip streaming | [Streaming](include/isabell/isabell_streaming.h) |
+| 7 | MSAA | [MSAA](include/isabell/isabell_msaa.h) |
+| 8 | HDR targets and tone mapping | [Post example](examples/window_post.c) |
+| 9 | Deferred rendering | [Deferred example](examples/window_deferred.c) |
+| 10 | Screen-space ambient occlusion | [Deferred shader](examples/shaders/deferred.frag) |
+| 11 | Screen-space reflections | [Deferred shader](examples/shaders/deferred.frag) |
+| 12 | Async compute queue | [Advanced device](include/isabell/isabell_advanced.h) |
+| 13 | Bindless texture table | [Advanced device](include/isabell/isabell_advanced.h) |
+| 14 | GPU buffer arenas | [Buffer pool](include/isabell/isabell_pool.h) |
+| 15 | SPIR-V descriptor reflection | [Reflection](include/isabell/isabell_reflection.h) |
+| 16 | Render graph image and buffer barriers | [Image graph](include/isabell/isabell_image_graph.h), [buffer graph](include/isabell/isabell_buffer_graph.h) |
+| 17 | GPU particles | [Particles](include/isabell/isabell_particles.h) |
+| 18 | Occlusion queries | [Occlusion](include/isabell/isabell_occlusion.h) |
+| 19 | Motion vectors | [Motion](include/isabell/isabell_motion.h) |
+| 20 | Pipeline cache import and export | [Compute and cache](include/isabell/isabell_compute.h) |
 
-The initial C runtime supports context creation, GPU enumeration, and logical graphics device and queue creation, and command buffer submission. Offscreen clear and pixel readback are now available. The remaining capabilities are planned. Compatibility guarantees are not yet defined.
-
-## Roadmap
-
-- [ ] Define the API architecture and core abstractions
-- [ ] Establish the Vulkan backend
-- [ ] Implement core resource and command handling
-- [x] Add window presentation and clear-color example
-- [ ] Build a minimal triangle rendering example
-- [ ] Publish initial documentation and developer guidance
+The repository also includes an SDL2 window backend, 2D quad batching, sprite
+atlas helpers, camera math, GPU timestamps and offscreen readback. These are
+experimental components. Hardware support varies, and full game-engine systems
+such as asset import, a scene database and automatic frame scheduling remain
+application responsibilities.
 
 ## C core header
 
@@ -68,7 +81,7 @@ The public header `<isabell/isabell_resources.h>` provides device-local buffers 
 
 ## Graphics pipeline
 
-`<isabell/isabell_pipeline.h>` provides a single-color triangle-list pipeline, render pass, framebuffer helpers, and draw recording commands. Supply vertex and fragment modules, the color format, and the desired final image layout. Viewport and scissor are dynamic. Optional vertex descriptions, descriptor layouts, and push constants can be supplied in the pipeline description.
+`<isabell/isabell_pipeline.h>` provides a triangle-list pipeline with up to three color attachments, render pass, framebuffer helpers, and draw recording commands. Supply vertex and fragment modules, the color format, and the desired final image layout. Viewport and scissor are dynamic. Optional vertex descriptions, descriptor layouts, and push constants can be supplied in the pipeline description.
 
 The example GLSL sources live in `examples/shaders/`. If `glslc` or `glslangValidator` is installed, build the `isabell_shaders` target to generate SPIR-V under the build directory. The optional SDL2 backend exposes borrowed swapchain views, format, extent and device through `isabellGetWindowImages` when color attachments are supported. Register `isabellSetWindowImagesRelease` to release dependent framebuffers before views are destroyed. Use `isabellPresentRecorded` to record rendering for the acquired image.
 
@@ -82,7 +95,7 @@ cmake --build build
 ./build/isabell_example
 ```
 
-On multi-configuration generators, the executable may be under `build/Debug/`. The example lists adapters, initializes a graphics device on the first adapter, and submits an empty command buffer. Destroy command pools before their device. The submit helper waits for the graphics queue to become idle. Destroy graphics devices before destroying their context. The clear demo writes a solid-color offscreen image to a PPM file. Triangle rendering is still planned.
+On multi-configuration generators, the executable may be under `build/Debug/`. The example lists adapters, initializes a graphics device on the first adapter, and submits an empty command buffer. Destroy command pools before their device. The submit helper waits for the graphics queue to become idle. Destroy graphics devices before destroying their context. The clear demo writes a solid-color offscreen image to a PPM file. Triangle and cube window examples are also available.
 
 To test offscreen clear and readback, run:
 
@@ -403,3 +416,37 @@ ctest --test-dir build --output-on-failure
 The manual GPU test verifies skinning by readback, mip uploads and SPIR-V
 reflection. It also checks bindless allocation and compute submission when
 supported. Performance and memory usage depend on the workload and driver.
+
+## GPU particles, occlusion and motion
+
+The particle example updates 16,384 particles in two alternating storage
+buffers and draws additive billboards. The compute step expects a graphics
+queue that also supports compute. The sample uses a fixed time step.
+
+```sh
+cmake --build build --target isabell_window_particles isabell_shaders
+./build/isabell_window_particles build/shaders/particles.comp.spv build/shaders/particles.vert.spv build/shaders/particles.frag.spv
+```
+
+Occlusion uses hardware queries around conservative proxy geometry. Draw
+opaque occluders first, then issue queries with a compatible pipeline that
+disables color and depth writes. Reset the pool outside the render pass and
+issue every query before reading. Use one pool per in-flight frame and read
+after its submission completes. Change the revision when camera, bounds or
+occluders change. Retest hidden objects periodically and keep near-plane or
+camera-intersecting bounds visible. Unavailable or stale results remain visible.
+
+The motion pass writes current minus previous UV displacement to an RG16 float
+target. Provide current and previous positions and MVP matrices. Rigid meshes
+can use the same vertex attribute twice. Supply unjittered matrices for stable
+vectors and reset history on camera cuts. The pass does not implement temporal
+antialiasing or motion blur.
+
+The manual GPU visibility test renders an occluder, checks hidden and visible
+queries, and reads back motion vectors. Compile the shaders first.
+
+```sh
+cmake --build build --target isabell_gpu_visibility_test isabell_shaders
+./build/isabell_gpu_visibility_test build/shaders/motion.vert.spv build/shaders/motion.frag.spv
+ctest --test-dir build --output-on-failure
+```

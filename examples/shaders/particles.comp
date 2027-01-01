@@ -1,0 +1,35 @@
+#version 450
+layout(local_size_x=64) in;
+struct Particle { vec4 positionLife; vec4 velocity; };
+layout(std430,set=0,binding=0) readonly buffer Previous { Particle previous[]; };
+layout(std430,set=0,binding=1) writeonly buffer Next { Particle next[]; };
+layout(push_constant) uniform Step {
+    vec4 originLifetime;
+    vec4 gravitySpeed;
+    uint count;
+    uint frame;
+    float dt;
+    float spread;
+} pc;
+uint hash(uint x) {
+    x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; return x ^ (x >> 16);
+}
+float random(uint x) { return float(hash(x) & 0x00ffffffu)/16777216.0; }
+void main() {
+    uint i=gl_GlobalInvocationID.x;
+    if(i>=pc.count) return;
+    Particle p=previous[i];
+    float dt=min(pc.dt,0.1);
+    p.positionLife.w-=dt;
+    if(p.positionLife.w<=0) {
+        uint seed=i*747796405u+pc.frame*2891336453u;
+        vec3 dir=vec3(random(seed)-0.5,random(seed+1u),random(seed+2u)-0.5);
+        dir=normalize(vec3(dir.x*pc.spread,dir.y,dir.z*pc.spread)+vec3(0,0.0001,0));
+        p.positionLife=vec4(pc.originLifetime.xyz,pc.originLifetime.w*(0.5+0.5*random(seed+3u)));
+        p.velocity=vec4(dir*pc.gravitySpeed.w,0);
+    } else {
+        p.velocity.xyz+=pc.gravitySpeed.xyz*dt;
+        p.positionLife.xyz+=p.velocity.xyz*dt;
+    }
+    next[i]=p;
+}
