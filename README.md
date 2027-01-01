@@ -25,7 +25,7 @@ The following areas are under consideration for the initial design:
 - Rendering pipelines and presentation
 - Synchronization and error reporting
 
-These are design goals. The derived C header is available, while higher-level abstractions remain planned. Compatibility guarantees are not yet defined.
+The initial C runtime supports context creation and GPU enumeration. The remaining capabilities are planned. Compatibility guarantees are not yet defined.
 
 ## Roadmap
 
@@ -51,7 +51,19 @@ The header requires a compatible Vulkan loader and driver to execute graphics co
 
 ## Getting started
 
-Include `isabell.h` in a C or C++ project. To run graphics commands, provide a compatible Vulkan loader and driver. Further build instructions will follow as development progresses.
+The initial runtime creates a Vulkan instance and lists available GPU adapters. Build with CMake, a C11 compiler, and a Vulkan loader and driver installed.
+
+```sh
+cmake -S . -B build
+cmake --build build
+./build/isabell_example
+```
+
+On multi-configuration generators, the executable may be under `build/Debug/`. The example lists adapters and exits. Rendering and presentation are still planned.
+
+Use `Isabell::Isabell` as the CMake target and include `isabell_runtime.h` to access the context API.
+
+The lower-level `isabell.h` header is also available for direct access to the derived C API.
 
 ## Contributing
 
