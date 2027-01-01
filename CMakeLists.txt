@@ -117,7 +117,7 @@ if(ISABELL_COMPILE_EXAMPLE_SHADERS)
         endif()
         set(shader_outputs)
         foreach(shader triangle.vert triangle.frag cube.vert cube.frag batch.vert batch.frag post.vert post.frag shadow.vert shadow.frag shadow_lit.vert shadow_lit.frag indirect.comp cull.comp culled.vert pbr.vert pbr.frag cascade_lit.vert cascade_lit.frag skinning.comp pbr_ibl.frag gbuffer.frag deferred.frag particles.comp particles.vert particles.frag motion.vert motion.frag pbr_maps.vert pbr_maps.frag taa.frag motion_blur.frag bloom.frag
-            pbr_maps_ibl.frag ssgi.frag height_fog.frag bloom_down.frag bloom_up.frag
+            pbr_maps_ibl.frag ssgi.frag ssgi_resolve.frag height_fog.frag bloom_down.frag bloom_up.frag
             bloom_composite.frag temporal_upscale.frag decal.frag atmosphere.frag water.vert water.frag
             virtual_texture.frag terrain.vert terrain.frag volumetric_fog.frag clustered_lighting.frag cluster_scene.frag)
             set(src "${CMAKE_CURRENT_SOURCE_DIR}/examples/shaders/${shader}")
@@ -222,4 +222,10 @@ if(BUILD_TESTING AND TARGET isabell_shaderc)
         "${CMAKE_CURRENT_SOURCE_DIR}/examples/shaders/post.vert"
         -o "${CMAKE_CURRENT_BINARY_DIR}/invalid.spv")
     set_tests_properties(isabell_shaderc_invalid PROPERTIES WILL_FAIL TRUE)
+endif()
+
+if(BUILD_TESTING)
+    add_executable(isabell_optimization_test tests/optimization.c)
+    target_link_libraries(isabell_optimization_test PRIVATE Isabell::Isabell)
+    add_test(NAME isabell_optimization COMMAND isabell_optimization_test)
 endif()

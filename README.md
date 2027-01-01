@@ -85,6 +85,14 @@ reuse ray transforms. Clustered lighting rejects out-of-range lights using
 squared distances. See [shader performance](docs/SHADER_PERFORMANCE.md) for
 quality considerations and measurement guidance.
 
+## Memory and frame efficiency
+
+Transient color images can share a device-memory arena. Additional helpers
+support nonblocking presentation, budgeted mip uploads, indexed virtual-page
+lookup and caller-owned clustered-light scratch storage. The shader set includes
+bilateral half-resolution SSGI resolve and adaptive fog sampling.
+See [efficiency guide](docs/FRAME_EFFICIENCY.md) for integration and tradeoffs.
+
 ## Features
 
 The 1.x development series includes these building blocks.
@@ -156,8 +164,8 @@ names. See [upstream notes](docs/UPSTREAM.md) for attribution and compatibility.
 
 ## Compact deferred rendering
 
-The windowed deferred demo uses octahedral normals, compact color and depth
-formats, and a budget-aware internal resolution. It requests 24-bit RGB
-albedo when supported and falls back to RGBA8 otherwise. Configure
+The windowed deferred demo reconstructs world positions from sampled depth,
+with octahedral normals, RGBA8 albedo/roughness and a budget-aware internal
+resolution. Configure
 `ISABELL_GBUFFER_SCALE` and `ISABELL_GBUFFER_BUDGET_MIB` to tune memory.
 See [deferred memory](docs/DEFERRED_MEMORY.md) for the shader layout and tradeoffs.
