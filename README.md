@@ -25,7 +25,7 @@ The following areas are under consideration for the initial design:
 - Rendering pipelines and presentation
 - Synchronization and error reporting
 
-The initial C runtime supports context creation and GPU enumeration. The remaining capabilities are planned. Compatibility guarantees are not yet defined.
+The initial C runtime supports context creation, GPU enumeration, and logical graphics device and queue creation. The remaining capabilities are planned. Compatibility guarantees are not yet defined.
 
 ## Roadmap
 
@@ -51,7 +51,7 @@ The header requires a compatible Vulkan loader and driver to execute graphics co
 
 ## Getting started
 
-The initial runtime creates a Vulkan instance and lists available GPU adapters. Build with CMake, a C11 compiler, and a Vulkan loader and driver installed.
+The initial runtime creates a Vulkan instance, lists available GPU adapters, and creates a logical device with one graphics queue. Build with CMake, a C11 compiler, and a Vulkan loader and driver installed.
 
 ```sh
 cmake -S . -B build
@@ -59,7 +59,7 @@ cmake --build build
 ./build/isabell_example
 ```
 
-On multi-configuration generators, the executable may be under `build/Debug/`. The example lists adapters and exits. Rendering and presentation are still planned.
+On multi-configuration generators, the executable may be under `build/Debug/`. The example lists adapters, initializes a graphics device on the first adapter, and exits. Destroy graphics devices before destroying their context. Rendering and presentation are still planned.
 
 Use `Isabell::Isabell` as the CMake target and include `isabell_runtime.h` to access the context API.
 

@@ -28,6 +28,14 @@ int main(void) {
             isabellGetPhysicalDeviceProperties(adapters[i], &properties);
             printf("Adapter %u: %s\n", (unsigned)i, properties.deviceName);
         }
+        IsabellGraphicsDevice device = {0};
+        result = isabellCreateGraphicsDevice(adapters[0], &device);
+        if (result == ISABELL_SUCCESS) {
+            printf("Graphics device ready (queue family %u)\n", (unsigned)device.graphicsQueueFamily);
+            isabellDestroyGraphicsDevice(&device);
+        } else {
+            fprintf(stderr, "Graphics device creation failed: %d\n", (int)result);
+        }
     } else {
         fprintf(stderr, "Adapter enumeration failed: %d\n", (int)result);
     }

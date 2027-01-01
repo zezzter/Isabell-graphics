@@ -11,6 +11,12 @@ typedef struct IsabellContext {
     IsabellInstance instance;
 } IsabellContext;
 
+typedef struct IsabellGraphicsDevice {
+    IsabellDevice handle;
+    IsabellQueue graphicsQueue;
+    uint32_t graphicsQueueFamily;
+} IsabellGraphicsDevice;
+
 /* Initialize a Vulkan-backed context. Destroy it after successful creation. */
 IsabellResult isabellCreateContext(IsabellContext* context, const char* applicationName);
 void isabellDestroyContext(IsabellContext* context);
@@ -19,6 +25,11 @@ void isabellDestroyContext(IsabellContext* context);
 IsabellResult isabellEnumerateAdapters(const IsabellContext* context,
                                       uint32_t* count,
                                       IsabellPhysicalDevice* adapters);
+
+/* Create a logical device with one graphics queue. */
+IsabellResult isabellCreateGraphicsDevice(IsabellPhysicalDevice physicalDevice,
+                                          IsabellGraphicsDevice* device);
+void isabellDestroyGraphicsDevice(IsabellGraphicsDevice* device);
 
 #ifdef __cplusplus
 }
