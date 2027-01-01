@@ -40,6 +40,9 @@ add_library(isabell STATIC
     src/isabell_postfx.c
     src/isabell_world.c
     src/isabell_frame.c
+    src/isabell_transient_graph.c
+    src/isabell_upload.c
+    src/isabell_clustered.c
     src/isabell_virtual_texture.c
     src/isabell_pbr_ibl.c
     src/isabell_gltf.c
@@ -98,7 +101,7 @@ if(ISABELL_COMPILE_EXAMPLE_SHADERS)
         foreach(shader triangle.vert triangle.frag cube.vert cube.frag batch.vert batch.frag post.vert post.frag shadow.vert shadow.frag shadow_lit.vert shadow_lit.frag indirect.comp cull.comp culled.vert pbr.vert pbr.frag cascade_lit.vert cascade_lit.frag skinning.comp pbr_ibl.frag gbuffer.frag deferred.frag particles.comp particles.vert particles.frag motion.vert motion.frag pbr_maps.vert pbr_maps.frag taa.frag motion_blur.frag bloom.frag
             pbr_maps_ibl.frag ssgi.frag height_fog.frag bloom_down.frag bloom_up.frag
             bloom_composite.frag temporal_upscale.frag decal.frag atmosphere.frag water.vert water.frag
-            virtual_texture.frag terrain.vert terrain.frag volumetric_fog.frag)
+            virtual_texture.frag terrain.vert terrain.frag volumetric_fog.frag clustered_lighting.frag cluster_scene.frag)
             set(src "${CMAKE_CURRENT_SOURCE_DIR}/examples/shaders/${shader}")
             set(dst "${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader}.spv")
             if(ISABELL_GLSLC)
@@ -144,4 +147,17 @@ if(BUILD_TESTING)
     add_executable(isabell_world_test tests/world_helpers.c)
     target_link_libraries(isabell_world_test PRIVATE Isabell::Isabell)
     add_test(NAME isabell_world COMMAND isabell_world_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/triangle.gltf" "${CMAKE_CURRENT_SOURCE_DIR}/tests/triangle.glb")
+endif()
+
+if(ISABELL_BUILD_EXAMPLE)
+    add_executable(isabell_clustered_offscreen examples/clustered_offscreen.c)
+    target_link_libraries(isabell_clustered_offscreen PRIVATE Isabell::Isabell)
+endif()
+
+if(BUILD_TESTING)
+    add_executable(isabell_cluster_test tests/clustered.c)
+    target_link_libraries(isabell_cluster_test PRIVATE Isabell::Isabell)
+    add_test(NAME isabell_cluster COMMAND isabell_cluster_test)
+    add_executable(isabell_gpu_transient_test tests/gpu_transient.c)
+    target_link_libraries(isabell_gpu_transient_test PRIVATE Isabell::Isabell)
 endif()
