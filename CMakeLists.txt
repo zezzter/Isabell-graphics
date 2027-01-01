@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(Isabell VERSION 1.0.0 LANGUAGES C)
+project(Isabell VERSION 1.0.0 LANGUAGES C CXX)
 
 find_library(ISABELL_VULKAN_LOADER NAMES vulkan vulkan-1 libvulkan.so.1)
 if(NOT ISABELL_VULKAN_LOADER)
@@ -47,6 +47,10 @@ add_library(isabell STATIC
     src/isabell_pbr_ibl.c
     src/isabell_gltf.c
     src/isabell_gltf_scene.c
+    src/isabell_meshopt.cpp
+    third_party/meshoptimizer/vertexcodec.cpp
+    third_party/meshoptimizer/indexcodec.cpp
+    third_party/meshoptimizer/vertexfilter.cpp
     src/isabell_screen_effects.c
     src/isabell_world_stream.c
     src/isabell_frame_plan.c
@@ -58,6 +62,22 @@ if(UNIX)
     target_link_libraries(isabell PUBLIC m)
 endif()
 add_library(Isabell::Isabell ALIAS isabell)
+
+option(ISABELL_ENABLE_DRACO "Enable KHR_draco_mesh_compression when Draco development files are available" ON)
+if(ISABELL_ENABLE_DRACO)
+    find_path(ISABELL_DRACO_INCLUDE_DIR draco/compression/decode.h)
+    find_path(ISABELL_DRACO_CONFIG_DIR draco/draco_features.h HINTS "${ISABELL_DRACO_INCLUDE_DIR}")
+    find_library(ISABELL_DRACO_LIBRARY NAMES draco libdraco.so.9)
+    if(ISABELL_DRACO_INCLUDE_DIR AND ISABELL_DRACO_CONFIG_DIR AND ISABELL_DRACO_LIBRARY)
+        target_sources(isabell PRIVATE src/isabell_draco.cpp)
+        target_include_directories(isabell PRIVATE "${ISABELL_DRACO_INCLUDE_DIR}" "${ISABELL_DRACO_CONFIG_DIR}")
+        target_link_libraries(isabell PUBLIC "${ISABELL_DRACO_LIBRARY}")
+        target_compile_definitions(isabell PUBLIC ISABELL_HAS_DRACO=1)
+    else()
+        message(STATUS "Draco development files not found; Draco import disabled")
+    endif()
+endif()
+
 
 option(ISABELL_BUILD_EXAMPLE "Build the adapter enumeration example" ON)
 if(ISABELL_BUILD_EXAMPLE)
@@ -232,6 +252,15 @@ if(BUILD_TESTING)
 endif()
 
 if(BUILD_TESTING)
+    add_executable(isabell_gltf_morph_test tests/gltf_morph.c)
+    target_link_libraries(isabell_gltf_morph_test PRIVATE Isabell::Isabell)
+    add_test(NAME isabell_gltf_morph COMMAND isabell_gltf_morph_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/morph.gltf")
+    add_executable(isabell_gltf_compression_test tests/gltf_compression.c)
+    target_link_libraries(isabell_gltf_compression_test PRIVATE Isabell::Isabell)
+    add_test(NAME isabell_gltf_meshopt COMMAND isabell_gltf_compression_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/meshopt.gltf")
+    if(ISABELL_ENABLE_DRACO AND ISABELL_DRACO_INCLUDE_DIR AND ISABELL_DRACO_CONFIG_DIR AND ISABELL_DRACO_LIBRARY)
+        add_test(NAME isabell_gltf_draco COMMAND isabell_gltf_compression_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/draco.gltf")
+    endif()
     add_executable(isabell_gltf_scene_test tests/gltf_scene.c)
     target_link_libraries(isabell_gltf_scene_test PRIVATE Isabell::Isabell)
     add_test(NAME isabell_gltf_scene COMMAND isabell_gltf_scene_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/animated.gltf")

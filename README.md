@@ -11,7 +11,7 @@ and production readiness has not been established.
 
 ## Quick start
 
-Requirements are CMake 3.16+, a C11 compiler, and a Vulkan loader and compatible
+Requirements are CMake 3.16+, C11 and C++ compilers, and a Vulkan loader and compatible
 GPU driver. SDL2 is optional for window examples. Install `glslc` or
 `glslangValidator` to compile the example shaders, including the clustered
 lighting demo.
@@ -69,7 +69,10 @@ The [glTF scene API](include/isabell/isabell_gltf_scene.h) imports node
 hierarchies, skin bindings and TRS animation clips from glTF/GLB. It evaluates
 STEP, LINEAR and CUBICSPLINE tracks and builds mesh-local joint matrices.
 The mesh importer also exposes four joint indices and weights per vertex when
-present. See [glTF scene integration](docs/GLTF_SCENES.md) for usage and limits.
+present, imports morph deltas and evaluates animated morph weights. The
+bundled meshoptimizer decoder supports EXT_meshopt_compression. Draco
+compression is available when the optional Draco development library is found.
+See [glTF scene integration](docs/GLTF_SCENES.md) for usage and limits.
 
 ## World streaming helpers
 
