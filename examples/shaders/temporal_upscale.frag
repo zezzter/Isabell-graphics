@@ -22,8 +22,9 @@ void main() {
     }
     vec2 d=1.0/vec2(textureSize(currentFrame,0));
     vec3 lo=current,hi=current;
-    for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) {
-        vec3 c=texture(currentFrame,sampleUV+vec2(x,y)*d).rgb;
+    const vec2 taps[4]=vec2[4](vec2(-1,0),vec2(1,0),vec2(0,-1),vec2(0,1));
+    for(int i=0;i<4;i++) {
+        vec3 c=texture(currentFrame,sampleUV+taps[i]*d).rgb;
         lo=min(lo,c); hi=max(hi,c);
     }
     vec3 history=clamp(texture(historyFrame,prev).rgb,lo,hi);

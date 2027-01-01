@@ -20,8 +20,10 @@ void main() {
     }
     vec2 texel=1.0/vec2(textureSize(currentFrame,0));
     vec3 lo=current,hi=current;
-    for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) {
-        vec3 c=texture(currentFrame,uv+vec2(x,y)*texel).rgb;
+    // Cross neighborhood: center is already available, so use four taps.
+    const vec2 taps[4]=vec2[4](vec2(-1,0),vec2(1,0),vec2(0,-1),vec2(0,1));
+    for(int i=0;i<4;i++) {
+        vec3 c=texture(currentFrame,uv+taps[i]*texel).rgb;
         lo=min(lo,c); hi=max(hi,c);
     }
     vec3 history=clamp(texture(historyFrame,prevUV).rgb,lo,hi);

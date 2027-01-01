@@ -3,8 +3,8 @@ layout(location=0) in vec2 uv;
 layout(location=0) out vec4 color;
 layout(set=0,binding=0) uniform sampler2D albedoTex;
 layout(set=0,binding=1) uniform sampler2D normalTex;
-layout(set=0,binding=2) uniform sampler2D positionTex;
-layout(push_constant) uniform Camera { mat4 vp; } camera;
+layout(set=0,binding=2) uniform sampler2D depthTex;
+layout(push_constant) uniform Camera { mat4 vp; mat4 inverseVp; } camera;
 const vec3 eye=vec3(0,2.3,6);
 vec2 signNotZero(vec2 v) { return mix(vec2(1),vec2(-1),lessThan(v,vec2(0))); }
 vec3 decodeNormal(vec2 encoded) {
@@ -13,7 +13,10 @@ vec3 decodeNormal(vec2 encoded) {
     if(n.z<0.0) n.xy=(1.0-abs(n.yx))*signNotZero(n.xy);
     return normalize(n);
 }
-float decodeRoughness(float alpha) { return clamp(alpha*2.0-1.0,0.0,1.0); }
+vec3 reconstructPosition(vec2 st,float depth) {
+    vec4 p=camera.inverseVp*vec4(st*2.0-1.0,depth,1.0);
+    return p.xyz/p.w;
+}
 // Fixed spiral offsets in pixels avoid per-fragment trigonometry.
 const vec2 aoOffsets[12]=vec2[12](
     vec2(3.000000,0.000000),
@@ -29,14 +32,14 @@ const vec2 aoOffsets[12]=vec2[12](
     vec2(8.900722,-19.020440),
     vec2(6.823727,21.754925));
 float ambientOcclusion(vec3 p,vec3 n) {
-    vec2 pixel=1.0/vec2(textureSize(positionTex,0));
+    vec2 pixel=1.0/vec2(textureSize(depthTex,0));
     float sum=0;
     for(int i=0;i<12;i++) {
         vec2 q=uv+aoOffsets[i]*pixel;
         if(any(lessThan(q,vec2(0))) || any(greaterThan(q,vec2(1)))) continue;
-        vec4 sampleP=textureLod(positionTex,q,0);
-        if(sampleP.w<0.5) continue;
-        vec3 d=sampleP.xyz-p;
+        float depth=textureLod(depthTex,q,0).r;
+        if(depth>=1.0) continue;
+        vec3 d=reconstructPosition(q,depth)-p;
         float d2=dot(d,d);
         if(d2<0.00000001 || d2>=1.0) continue;
         float facing=dot(n,d)*inversesqrt(d2);
@@ -62,25 +65,28 @@ vec3 reflection(vec3 p,vec3 n,float rough) {
         if(clip.w<=0) break;
         vec2 q=clip.xy/clip.w*0.5+0.5;
         if(any(lessThan(q,vec2(0))) || any(greaterThan(q,vec2(1)))) break;
-        vec4 hit=textureLod(positionTex,q,0);
-        if(hit.w<0.5) continue;
-        vec3 error=hit.xyz-(p+n*0.04+ray*distanceAlong);
+        float depth=textureLod(depthTex,q,0).r;
+        if(depth>=1.0) continue;
+        vec3 hit=reconstructPosition(q,depth);
+        vec3 error=hit-(p+n*0.04+ray*distanceAlong);
         float tolerance=0.12+distanceAlong*0.025;
-        vec3 separation=hit.xyz-p;
+        vec3 separation=hit-p;
         if(dot(error,error)<tolerance*tolerance && dot(separation,separation)>0.0225) {
             vec3 normal=decodeNormal(textureLod(normalTex,q,0).xy);
-            vec3 base=textureLod(albedoTex,q,0).rgb;
-            return lit(hit.xyz,normal,base,decodeRoughness(hit.w))*(1.0-rough);
+            vec4 base=textureLod(albedoTex,q,0);
+            return lit(hit,normal,base.rgb,base.a)*(1.0-rough);
         }
     }
     return vec3(0);
 }
 void main() {
-    vec4 pos=texture(positionTex,uv);
-    if(pos.w<0.5) { color=vec4(0.025,0.04,0.07,1); return; }
-    vec3 n=decodeNormal(texture(normalTex,uv).xy),base=texture(albedoTex,uv).rgb;
-    float rough=decodeRoughness(pos.w);
-    vec3 hdr=lit(pos.xyz,n,base,rough)*ambientOcclusion(pos.xyz,n);
-    hdr+=reflection(pos.xyz,n,rough)*0.25*(1.0-rough);
+    float depth=texture(depthTex,uv).r;
+    if(depth>=1.0) { color=vec4(0.025,0.04,0.07,1); return; }
+    vec3 pos=reconstructPosition(uv,depth);
+    vec3 n=decodeNormal(texture(normalTex,uv).xy);
+    vec4 base=texture(albedoTex,uv);
+    float rough=base.a;
+    vec3 hdr=lit(pos,n,base.rgb,rough)*ambientOcclusion(pos,n);
+    hdr+=reflection(pos,n,rough)*0.25*(1.0-rough);
     color=vec4(pow(hdr/(1.0+hdr),vec3(1.0/2.2)),1);
 }

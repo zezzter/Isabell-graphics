@@ -32,9 +32,11 @@ void main() {
     float g=clamp(fog.lightDirectionG.w,-0.9,0.9);
     float mu=dot(direction,normalize(fog.lightDirectionG.xyz));
     float phase=(1.0-g*g)/(12.56637*pow(max(1.0+g*g-2.0*g*mu,0.001),1.5));
-    float stepSize=distanceToSurface/32.0,trans=1.0;
+    // Short rays and low density need fewer integration steps.
+    int steps=clamp(int(ceil(distanceToSurface*max(fog.cameraDensity.w,0.0)*4.0)),8,32);
+    float stepSize=distanceToSurface/float(steps),trans=1.0;
     vec3 scattering=vec3(0);
-    for(int i=0;i<32;i++) {
+    for(int i=0;i<steps;i++) {
         vec3 pos=fog.cameraDensity.xyz+direction*(float(i)+0.5)*stepSize;
         vec3 coord=(fog.worldToVolume*vec4(pos,1)).xyz;
         if(any(lessThan(coord,vec3(0))) || any(greaterThan(coord,vec3(1)))) continue;

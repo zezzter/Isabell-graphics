@@ -27,7 +27,7 @@ const vec2 disk[16]=vec2[16](
     vec2(-0.1264901,-0.9760893));
 void main() {
     vec4 p=texture(positionMap,uv);
-    if(p.w<=0.0 || pc.maxDistance<=0.0) { color=vec4(0); return; }
+    if(p.w<=0.0 || pc.maxDistance<=0.0 || pc.radiusPixels<=0.0 || pc.intensity<=0.0) { color=vec4(0); return; }
     vec3 n=normalize(texture(normalMap,uv).xyz);
     vec3 sum=vec3(0);
     float angle=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233))+float(pc.frame))*43758.5453)*6.2831853;
