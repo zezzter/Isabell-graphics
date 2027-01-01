@@ -8,6 +8,20 @@ extern "C" {
 /* Optional SDL2 window integration. Window calls must run on the main thread. */
 typedef struct IsabellWindow IsabellWindow;
 IsabellResult isabellCreateWindow(const char* title, uint32_t width, uint32_t height, IsabellWindow** out);
+/* Borrowed handles for building color framebuffers. Views become invalid on
+   swapchain recreation or window destruction. Release framebuffers first. */
+typedef struct IsabellWindowImages {
+    const IsabellGraphicsDevice* device;
+    const IsabellImageView* views;
+    uint32_t count;
+    IsabellFormat format;
+    IsabellExtent2D extent;
+} IsabellWindowImages;
+IsabellResult isabellGetWindowImages(const IsabellWindow* window, IsabellWindowImages* out);
+/* Called on the main thread after GPU idle, before views are destroyed.
+   Release dependent framebuffers here. Do not call window functions in the callback. */
+typedef void (*IsabellWindowImagesRelease)(void* userData);
+void isabellSetWindowImagesRelease(IsabellWindow* window, IsabellWindowImagesRelease release, void* userData);
 /* Returns zero when the window should close. */
 int isabellPollWindow(IsabellWindow* window);
 /* Clears and presents one frame. Recreates the swapchain when necessary. */
