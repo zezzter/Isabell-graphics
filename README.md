@@ -8,6 +8,16 @@ Isabell is an upcoming graphics API designed to provide a clear, modern foundati
 
 > **Project status:** Early planning and development. The API is not yet available for production use. Design and feature plans may change.
 
+## Repository layout
+
+```text
+include/isabell/  Public C headers
+src/              Runtime and GPU operations
+examples/         Runnable examples
+benchmarks/       Performance comparisons
+docs/             Upstream and compatibility notes
+```
+
 ## Project goals
 
 - **Vulkan foundation** — Build on Vulkan's explicit graphics and compute model.
@@ -37,10 +47,10 @@ The initial C runtime supports context creation, GPU enumeration, and logical gr
 
 ## C core header
 
-The [isabell.h](isabell.h) header provides Isabell-prefixed C types, constants, and command aliases derived from Khronos Vulkan-Headers. Loader exports and extension strings retain their Vulkan names for compatibility. See [UPSTREAM.md](UPSTREAM.md) for attribution, scope, and compatibility notes.
+The [isabell.h](include/isabell/isabell.h) header provides Isabell-prefixed C types, constants, and command aliases derived from Khronos Vulkan-Headers. Loader exports and extension strings retain their Vulkan names for compatibility. See [UPSTREAM.md](docs/UPSTREAM.md) for attribution, scope, and compatibility notes.
 
 ```c
-#include "isabell.h"
+#include <isabell/isabell.h>
 
 IsabellApplicationInfo app = {
     .sType = ISABELL_STRUCTURE_TYPE_APPLICATION_INFO,
@@ -67,7 +77,7 @@ To test offscreen clear and readback, run:
 ./build/isabell_clear_example
 ```
 
-This writes `isabell-clear.ppm` in the current directory. The blocking `isabellClearPixels` helper in `isabell_clear.h` returns RGBA8 pixels to caller-owned memory.
+This writes `isabell-clear.ppm` in the current directory. The blocking `isabellClearPixels` helper in `include/isabell/isabell_clear.h` returns RGBA8 pixels to caller-owned memory.
 
 ### Reusing clear resources
 
@@ -81,7 +91,7 @@ Run the local comparison with:
 
 The benchmark compares one-shot and reused Isabell clears, checks pixel equality, and reports setup separately. Results depend on the GPU and driver. It does not compare Isabell against native Vulkan.
 
-Use `Isabell::Isabell` as the CMake target and include `isabell_runtime.h` to access the context API.
+Use `Isabell::Isabell` as the CMake target and include `<isabell/isabell_runtime.h>` to access the context API.
 
 The lower-level `isabell.h` header is also available for direct access to the derived C API.
 
