@@ -188,3 +188,11 @@ Use the physical device's alignment limits for uniform and storage buffers.
 
 Performance, memory usage and runtime validation remain to be measured in
 the next testing stage.
+
+## Live demo telemetry
+
+The cube window title and console update once per second with presented-frame
+FPS, the Vulkan device name, and available Linux DRM GPU busy and VRAM counters.
+VRAM is device-wide usage, including other applications. GPU busy and VRAM show
+N/A when the driver does not expose the corresponding sysfs counters or the
+device cannot be uniquely matched. These counters do not establish leak freedom.

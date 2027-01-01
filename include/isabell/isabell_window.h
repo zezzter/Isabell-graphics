@@ -23,6 +23,8 @@ IsabellResult isabellGetWindowImages(const IsabellWindow* window, IsabellWindowI
    Release dependent framebuffers here. Do not call window functions in the callback. */
 typedef void (*IsabellWindowImagesRelease)(void* userData);
 void isabellSetWindowImagesRelease(IsabellWindow* window, IsabellWindowImagesRelease release, void* userData);
+/* Set the native window title on the main thread. */
+void isabellSetWindowTitle(IsabellWindow* window, const char* title);
 /* Returns zero when the window should close. */
 int isabellPollWindow(IsabellWindow* window);
 /* Record into a begun command buffer for the acquired image. The callback

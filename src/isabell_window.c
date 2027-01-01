@@ -253,6 +253,10 @@ void isabellSetWindowImagesRelease(IsabellWindow* w, IsabellWindowImagesRelease 
     w->releaseViews = release; w->releaseData = userData;
 }
 
+void isabellSetWindowTitle(IsabellWindow* w, const char* title) {
+    if (w && title) SDL_SetWindowTitle(w->window, title);
+}
+
 int isabellPollWindow(IsabellWindow* w) {
     if (!w) return 0;
     SDL_Event e;

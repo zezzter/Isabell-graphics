@@ -5,7 +5,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stddef.h>
-#include <time.h>
+#include <SDL.h>
+#include <string.h>
+#ifdef __linux__
+#include <glob.h>
+#endif
 
 typedef struct Vertex { float position[3], normal[3]; } Vertex;
 static const Vertex vertices[] = {
@@ -125,6 +129,82 @@ static IsabellResult load_shader(const IsabellGraphicsDevice* device, const char
 }
 
 
+typedef struct Telemetry {
+    char name[256], sysfs[256];
+    Uint64 start;
+    unsigned frames;
+} Telemetry;
+
+#ifdef __linux__
+static int read_number(const char* base, const char* key, unsigned long long* value) {
+    char path[512];
+    snprintf(path,sizeof(path),"%s/%s",base,key);
+    FILE* f=fopen(path,"r");
+    if (!f) return 0;
+    int ok=fscanf(f,"%llu",value)==1;
+    fclose(f); return ok;
+}
+static int read_hex(const char* path, unsigned* value) {
+    FILE* f=fopen(path,"r");
+    if (!f) return 0;
+    int ok=fscanf(f,"%x",value)==1;
+    fclose(f); return ok;
+}
+#endif
+static void telemetry_init(Telemetry* t, IsabellPhysicalDevice physical) {
+    IsabellPhysicalDeviceProperties props;
+    isabellGetPhysicalDeviceProperties(physical,&props);
+    snprintf(t->name,sizeof(t->name),"%s",props.deviceName);
+#ifdef __linux__
+    glob_t paths={0};
+    if (!glob("/sys/class/drm/card[0-9]*/device",0,NULL,&paths)) {
+        unsigned matches=0;
+        for (size_t i=0;i<paths.gl_pathc;i++) {
+            const char* path=paths.gl_pathv[i];
+            const char* card=strrchr(path,'/');
+            if (!card) continue;
+            size_t n=(size_t)(card-path);
+            const char* name=path+strlen("/sys/class/drm/");
+            unsigned cardId,vendor,device; char extra, file[512];
+            if (sscanf(name,"card%u/device%c",&cardId,&extra)!=1) continue;
+            snprintf(file,sizeof(file),"%s/vendor",path);
+            if (!read_hex(file,&vendor)) continue;
+            snprintf(file,sizeof(file),"%s/device",path);
+            if (!read_hex(file,&device)) continue;
+            if (vendor==props.vendorID && device==props.deviceID) {
+                ++matches;
+                if (n<sizeof(t->sysfs)) snprintf(t->sysfs,sizeof(t->sysfs),"%s",path);
+            }
+        }
+        if (matches!=1) t->sysfs[0]=0;
+    }
+    globfree(&paths);
+#endif
+    t->start=SDL_GetPerformanceCounter();
+}
+static void telemetry_frame(Telemetry* t, IsabellWindow* window) {
+    ++t->frames;
+    Uint64 now=SDL_GetPerformanceCounter(), freq=SDL_GetPerformanceFrequency();
+    double seconds=(double)(now-t->start)/(double)freq;
+    if (seconds<1.0) return;
+    char gpu[64]="N/A", vram[96]="N/A", title[512];
+#ifdef __linux__
+    unsigned long long busy,used,total;
+    if (t->sysfs[0] && read_number(t->sysfs,"gpu_busy_percent",&busy))
+        snprintf(gpu,sizeof(gpu),"%llu%%",busy);
+    if (t->sysfs[0] && read_number(t->sysfs,"mem_info_vram_used",&used)) {
+        if (read_number(t->sysfs,"mem_info_vram_total",&total))
+            snprintf(vram,sizeof(vram),"%.0f / %.0f MiB",used/1048576.0,total/1048576.0);
+        else snprintf(vram,sizeof(vram),"%.0f MiB",used/1048576.0);
+    }
+#endif
+    snprintf(title,sizeof(title),"Isabell 3D | %.1f FPS | %s | GPU %s | VRAM %s",
+        t->frames/seconds,t->name,gpu,vram);
+    isabellSetWindowTitle(window,title);
+    fprintf(stdout,"%s\n",title); fflush(stdout);
+    t->frames=0; t->start=now;
+}
+
 int main(int argc,char** argv) {
     if (argc<3) { fprintf(stderr,"Usage: %s cube.vert.spv cube.frag.spv [frames]\n",argv[0]); return 1; }
     Cube c={0};
@@ -142,11 +222,15 @@ int main(int argc,char** argv) {
     if (r==ISABELL_SUCCESS) r=isabellCreateBufferResource(c.physical,c.device,sizeof(indices),
         ISABELL_BUFFER_USAGE_INDEX_BUFFER_BIT,indices,&c.indices);
     isabellSetWindowImagesRelease(c.window,release_frames,&c);
+    Telemetry telemetry={0};
+    if (c.device) telemetry_init(&telemetry,c.physical);
     unsigned limit=argc>3?(unsigned)strtoul(argv[3],NULL,10):0, frames=0;
     while (r==ISABELL_SUCCESS && isabellPollWindow(c.window)) {
         r=isabellPresentRecorded(c.window,record_cube,&c);
         if (r==ISABELL_ERROR_OUT_OF_DATE_KHR || r==ISABELL_SUBOPTIMAL_KHR) { r=ISABELL_SUCCESS; continue; }
-        if (limit && ++frames>=limit) break;
+        if (r!=ISABELL_SUCCESS) break;
+        telemetry_frame(&telemetry,c.window);
+        if (++frames && limit && frames>=limit) break;
     }
     if (c.device) {
         isabellDeviceWaitIdle(c.device->handle);
