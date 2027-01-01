@@ -1,3 +1,5 @@
+#include "isabell_meshopt.h"
+#include "isabell_draco.h"
 #include "isabell_gltf.h"
 #define CGLTF_IMPLEMENTATION
 #include "../third_party/cgltf/cgltf.h"
@@ -15,7 +17,13 @@ static char* copy_string(const char* s) {
 void isabellDestroyGltf(IsabellGltfAsset* a) {
     if (!a) return;
     for (size_t i=0;i<a->primitiveCount;i++) { free(a->primitives[i].vertices); free(a->primitives[i].indices);
-        free(a->primitives[i].joints); free(a->primitives[i].weights); }
+        free(a->primitives[i].joints); free(a->primitives[i].weights);
+        for (size_t j=0;j<a->primitives[i].morphTargetCount;j++) {
+            IsabellGltfMorphTarget* t=&a->primitives[i].morphTargets[j];
+            free(t->positions); free(t->normals); free(t->tangents);
+        }
+        free(a->primitives[i].morphTargets);
+    }
     for (size_t i=0;i<a->imageCount;i++) { free(a->images[i].uri); free(a->images[i].mimeType); free(a->images[i].data); }
     free(a->primitives); free(a->materials); free(a->images); memset(a,0,sizeof(*a));
 }
@@ -65,6 +73,53 @@ static int load_influences(IsabellGltfPrimitive* out,const cgltf_accessor* joint
     }
     free(tmp); return 1;
 }
+static int load_morph_attribute(const cgltf_accessor* a,size_t n,float (**out)[3]) {
+    if (!a) return 1;
+    if (a->count!=n || a->type!=cgltf_type_vec3 || n>SIZE_MAX/(3*sizeof(float))) return 0;
+    *out=malloc(n*sizeof(**out));
+    if (!*out || cgltf_accessor_unpack_floats(a,**out,n*3)!=n*3) return 0;
+    for (size_t i=0;i<n;i++) for (int k=0;k<3;k++) if (!isfinite((*out)[i][k])) return 0;
+    return 1;
+}
+static int load_morphs(const cgltf_primitive* p,IsabellGltfPrimitive* out) {
+    if (!p->targets_count) return 1;
+    if (p->targets_count>SIZE_MAX/sizeof(*out->morphTargets)) return 0;
+    out->morphTargets=calloc(p->targets_count,sizeof(*out->morphTargets));
+    if (!out->morphTargets) return 0;
+    out->morphTargetCount=p->targets_count;
+    for (size_t i=0;i<p->targets_count;i++) {
+        IsabellGltfMorphTarget* t=&out->morphTargets[i];
+        for (size_t j=0;j<p->targets[i].attributes_count;j++) {
+            const cgltf_attribute* a=&p->targets[i].attributes[j];
+            float (**dst)[3]=NULL;
+            if (a->type==cgltf_attribute_type_position) dst=&t->positions;
+            else if (a->type==cgltf_attribute_type_normal) dst=&t->normals;
+            else if (a->type==cgltf_attribute_type_tangent) dst=&t->tangents;
+            if (dst && (*dst || !load_morph_attribute(a->data,out->vertexCount,dst))) return 0;
+        }
+    }
+    return 1;
+}
+int isabellApplyGltfMorphs(const IsabellGltfPrimitive* p,const float* weights,size_t count,
+    IsabellGltfVertex* vertices,size_t cap) {
+    if (!p || !p->vertices || !vertices || cap<p->vertexCount || count!=p->morphTargetCount ||
+        (count && (!weights || !p->morphTargets)) || vertices==p->vertices) return 0;
+    for (size_t j=0;j<count;j++) if (!isfinite(weights[j])) return 0;
+    memcpy(vertices,p->vertices,p->vertexCount*sizeof(*vertices));
+    for (size_t j=0;j<count;j++) {
+        const IsabellGltfMorphTarget* t=&p->morphTargets[j];
+        if (!weights[j]) continue;
+        for (size_t i=0;i<p->vertexCount;i++) for (int k=0;k<3;k++) {
+            if (t->positions) vertices[i].position[k]+=weights[j]*t->positions[i][k];
+            if (t->normals) vertices[i].normal[k]+=weights[j]*t->normals[i][k];
+        }
+    }
+    for (size_t i=0;i<p->vertexCount;i++) {
+        float* n=vertices[i].normal; float len=sqrtf(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]);
+        if (len>1e-12f) for (int k=0;k<3;k++) n[k]/=len;
+    }
+    return 1;
+}
 static void generate_normals(IsabellGltfPrimitive* p) {
     for (uint32_t i=0;i<p->indexCount;i+=3) {
         IsabellGltfVertex* a=&p->vertices[p->indices[i]],*b=&p->vertices[p->indices[i+1]],*c=&p->vertices[p->indices[i+2]];
@@ -85,7 +140,7 @@ int isabellLoadGltf(const char* path,IsabellGltfAsset* out) {
     if (!path) return 0;
     cgltf_options options={0}; cgltf_data* d=NULL;
     if (cgltf_parse_file(&options,path,&d)!=cgltf_result_success) return 0;
-    if (cgltf_load_buffers(&options,d,path)!=cgltf_result_success || cgltf_validate(d)!=cgltf_result_success ||
+    if (cgltf_load_buffers(&options,d,path)!=cgltf_result_success || !isabellDecodeMeshopt(d) || cgltf_validate(d)!=cgltf_result_success ||
         d->materials_count>INT32_MAX || d->images_count>INT32_MAX) goto fail;
     size_t count=0;
     for (size_t i=0;i<d->meshes_count;i++) {
@@ -128,7 +183,7 @@ int isabellLoadGltf(const char* path,IsabellGltfAsset* out) {
         const cgltf_accessor* pos=attribute(p,cgltf_attribute_type_position);
         const cgltf_accessor* normal=attribute(p,cgltf_attribute_type_normal);
         const cgltf_accessor* uv=attribute(p,cgltf_attribute_type_texcoord);
-        if (p->type!=cgltf_primitive_type_triangles || p->has_draco_mesh_compression || !pos ||
+        if (p->type!=cgltf_primitive_type_triangles || !pos ||
             !pos->count || pos->count>UINT32_MAX || pos->count>SIZE_MAX/sizeof(*o->vertices)) goto fail;
         size_t ni=p->indices?p->indices->count:pos->count;
         if (!ni || ni%3 || ni>UINT32_MAX || ni>SIZE_MAX/sizeof(*o->indices) ||
@@ -136,11 +191,27 @@ int isabellLoadGltf(const char* path,IsabellGltfAsset* out) {
         o->vertexCount=(uint32_t)pos->count; o->indexCount=(uint32_t)ni;
         o->material=p->material?(int32_t)(p->material-d->materials):-1;
         o->vertices=calloc(pos->count,sizeof(*o->vertices)); o->indices=malloc(ni*sizeof(*o->indices));
-        if (!o->vertices || !o->indices || !unpack_attribute(pos,pos->count,3,o->vertices,0) ||
-            !unpack_attribute(normal,pos->count,3,o->vertices,1) ||
-            !unpack_attribute(uv,pos->count,2,o->vertices,2) ||
-            !load_influences(o,attribute(p,cgltf_attribute_type_joints),attribute(p,cgltf_attribute_type_weights))) goto fail;
-        for (size_t k=0;k<ni;k++) {
+        if (!o->vertices || !o->indices) goto fail;
+        int decoded=0,dp=0,dn=0,du=0,dj=0,dw=0;
+        if (p->has_draco_mesh_compression) {
+#ifdef ISABELL_HAS_DRACO
+            dp=isabellDracoHas(p,cgltf_attribute_type_position);
+            dn=isabellDracoHas(p,cgltf_attribute_type_normal);
+            du=isabellDracoHas(p,cgltf_attribute_type_texcoord);
+            dj=isabellDracoHas(p,cgltf_attribute_type_joints);
+            dw=isabellDracoHas(p,cgltf_attribute_type_weights);
+            if (!dp || !isabellDecodeDraco(p,o)) goto fail;
+            decoded=1;
+#else
+            goto fail;
+#endif
+        }
+        if ((!dp && !unpack_attribute(pos,pos->count,3,o->vertices,0)) ||
+            (!dn && !unpack_attribute(normal,pos->count,3,o->vertices,1)) ||
+            (!du && !unpack_attribute(uv,pos->count,2,o->vertices,2)) ||
+            (!(dj && dw) && !load_influences(o,attribute(p,cgltf_attribute_type_joints),attribute(p,cgltf_attribute_type_weights))) ||
+            !load_morphs(p,o)) goto fail;
+        if (!decoded) for (size_t k=0;k<ni;k++) {
             size_t index=p->indices?cgltf_accessor_read_index(p->indices,k):k;
             if (index>=pos->count) goto fail;
             o->indices[k]=(uint32_t)index;
