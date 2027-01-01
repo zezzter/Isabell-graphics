@@ -19,10 +19,37 @@ The mesh node's mesh index maps to the first flattened geometry primitive
 through `scene.meshFirstPrimitive`.
 
 The geometry importer exposes JOINTS_0 and WEIGHTS_0 as four indices and
-weights when available. Morph animation tracks are counted and skipped.
-Additional joint sets and compressed geometry extensions are not decoded by
-this API. The caller selects which nodes to draw and manages GPU buffers.
+weights when available. Additional joint sets and texture transforms are not
+imported. The caller selects which nodes to draw and manages GPU buffers.
+
+## Morph targets
+
+Each primitive contains optional position, normal and tangent deltas in
+`morphTargets`. Allocate a weight array with the node's `morphWeightCount`
+and call `isabellEvaluateGltfMorphWeights` with the same clip, time and looping
+settings used for the scene pose. It uses node weights, then mesh defaults,
+then zero when no defaults exist. STEP, LINEAR and CUBICSPLINE are supported.
+
+Call `isabellApplyGltfMorphs` to write positions and normalized normals to a
+separate vertex array before skinning. Tangent deltas are available for
+applications that maintain their own tangent buffers. Weights are not clamped.
+
+## Compressed geometry
+
+EXT_meshopt_compression is decoded by the bundled meshoptimizer 0.22 decoder.
+Attribute, triangle and index modes and the octahedral, quaternion and
+exponential filters are supported. KHR_draco_mesh_compression requires Draco
+headers and a library at build time. CMake enables it when found. Set
+`ISABELL_ENABLE_DRACO=OFF` to disable it, or provide
+`ISABELL_DRACO_INCLUDE_DIR`, `ISABELL_DRACO_CONFIG_DIR` and
+`ISABELL_DRACO_LIBRARY` explicitly. Draco assets fail to load when support is
+disabled. The importer supports triangle meshes and the first UV and skin
+attribute sets.
+
+The bundled meshoptimizer license is in
+`third_party/meshoptimizer/LICENSE.md`.
 Return values must be checked before using outputs.
 
 The self-contained `tests/animated.gltf` fixture covers hierarchy, skinning
 and animation interpolation in the `isabell_gltf_scene` CTest.
+Additional CTests exercise morph animation, meshopt and, when enabled, Draco.
