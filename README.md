@@ -2,15 +2,19 @@
 
 **Experimental Vulkan-based graphics API and rendering helpers in C11.**
 
-Isabell provides explicit GPU resource and command handling alongside 2D, 2.5D
-and 3D rendering examples. The project is under active development. APIs and
-feature behavior may change, and production readiness has not been established.
+Isabell provides explicit GPU resource and command handling for 2D, 2.5D and
+3D rendering. Its current building blocks include a frame scheduler, transient
+color-image graph, asynchronous staging uploads and clustered lighting.
+
+The project is experimental and under active development. APIs may change,
+and production readiness has not been established.
 
 ## Quick start
 
 Requirements are CMake 3.16+, a C11 compiler, and a Vulkan loader and compatible
 GPU driver. SDL2 is optional for window examples. Install `glslc` or
-`glslangValidator` to compile the example shaders.
+`glslangValidator` to compile the example shaders, including the clustered
+lighting demo.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -28,6 +32,24 @@ cmake --build build --target isabell_shaders isabell_window_deferred
 
 On multi-configuration generators, executables may be under `build/Release/`.
 Shader compilation is available only when CMake finds a supported compiler.
+
+## Clustered renderer example
+
+The headless example builds a procedural G-buffer, uploads light lists and
+renders clustered lighting through the transient image graph. With a shader
+compiler available:
+
+```sh
+cmake --build build --target isabell_shaders isabell_clustered_offscreen
+./build/isabell_clustered_offscreen \
+  build/shaders/post.vert.spv \
+  build/shaders/cluster_scene.frag.spv \
+  build/shaders/clustered_lighting.frag.spv clustered.ppm
+```
+
+The example writes a PPM image and reports GPU graph time when timestamps are
+available. See [rendering extensions](docs/RENDERING_EXTENSIONS.md) for
+resource lifetimes, upload constraints and integration details.
 
 ## Features
 
@@ -95,7 +117,3 @@ docs/             Feature guide and upstream notes
 Licensed under [Apache License 2.0](LICENSE). The core header derives from
 Khronos Vulkan-Headers. Loader exports and extension strings retain their Vulkan
 names. See [upstream notes](docs/UPSTREAM.md) for attribution and compatibility.
-
-
-For the additional material, post-processing, world rendering, glTF and
-virtual texture building blocks, see [Rendering extensions](docs/RENDERING_EXTENSIONS.md).
