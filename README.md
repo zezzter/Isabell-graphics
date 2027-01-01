@@ -1,0 +1,46 @@
+# Isabell Graphics
+
+**A Vulkan-based graphics API in development.**
+
+Isabell Graphics is an upcoming graphics API designed to provide a clear, modern foundation for rendering. Built on Vulkan, the project aims to bring explicit GPU control together with a more approachable interface for graphics developers.
+
+> **Project status:** Early planning and development. The API is not yet available for production use. Design and feature plans may change.
+
+## Project goals
+
+- **Vulkan foundation** — Build on Vulkan's explicit graphics and compute model.
+- **Clear API design** — Keep resource ownership, command recording, and synchronization understandable.
+- **Rendering performance** — Aim for low overhead and predictable GPU workloads.
+- **Developer experience** — Provide documentation and practical examples as the API develops.
+
+## Planned scope
+
+The following areas are under consideration for the initial design:
+
+- Device and context initialization
+- GPU resource management for buffers, textures, and shaders
+- Command recording and submission
+- Rendering pipelines and presentation
+- Synchronization and error reporting
+
+These are planned capabilities. No implementation or compatibility guarantees are available yet.
+
+## Roadmap
+
+- [ ] Define the API architecture and core abstractions
+- [ ] Establish the Vulkan backend
+- [ ] Implement core resource and command handling
+- [ ] Build a minimal rendering example
+- [ ] Publish initial documentation and developer guidance
+
+## Getting started
+
+The project is still upcoming. Installation and build instructions will be added when the first usable implementation is ready.
+
+## Contributing
+
+Ideas and design feedback are welcome through GitHub Issues. Contribution guidelines will be added as the project takes shape.
+
+## License
+
+A license has not been selected yet.
