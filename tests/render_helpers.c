@@ -3,6 +3,7 @@
 #include "isabell_image_graph.h"
 #include "isabell_visibility.h"
 #include "isabell_sprite.h"
+#include "isabell_cascades.h"
 #include <math.h>
 #include <stdio.h>
 static IsabellResult record(IsabellCommandBuffer c,void* data) {
@@ -36,6 +37,18 @@ int main(void) {
     if (isabellCompileImageGraph(&ip,1,1,&ig)!=ISABELL_SUCCESS) return 8;
     use.imageIndex=1;
     if (isabellCompileImageGraph(&ip,1,1,&ig)==ISABELL_SUCCESS) return 9;
-    puts("Render, visibility, sprite and graph helpers passed");
+    IsabellMat4 view=isabellMatLookAt((IsabellVec3){0,2,8},(IsabellVec3){0,0,0},(IsabellVec3){0,1,0});
+    IsabellMat4 proj=isabellMatPerspective(0.9f,1.5f,0.1f,40);
+    IsabellMat4 vp=isabellMatMultiply(proj,view);
+    IsabellCascade cascades[ISABELL_CASCADE_COUNT];
+    if (!isabellBuildCascades(&vp,0.1f,40,(IsabellVec3){0,1,0},512,0.65f,10,cascades)) return 10;
+    float previous=0.1f;
+    for (int i=0;i<ISABELL_CASCADE_COUNT;i++) {
+        if (cascades[i].nearDistance!=previous || !(cascades[i].farDistance>previous)) return 11;
+        for (int j=0;j<16;j++) if (!isfinite(cascades[i].lightViewProjection.m[j])) return 12;
+        previous=cascades[i].farDistance;
+    }
+    if (previous!=40 || isabellBuildCascades(&vp,0.1f,40,(IsabellVec3){0,0,0},512,0.65f,10,cascades)) return 13;
+    puts("Render, visibility, sprite, graph and cascade helpers passed");
     return 0;
 }

@@ -333,3 +333,21 @@ cmake --build build --target isabell_window_culling isabell_window_pbr isabell_s
 The culling demo reads back the indirect instance count on a finite run and
 compares it with the CPU frustum result. The PBR demo shows three material
 settings on rotating cubes.
+
+## Cascaded directional shadows
+
+`<isabell/isabell_cascades.h>` builds four light view-projection matrices
+from a Vulkan camera view-projection matrix. Supply matching camera near/far
+distances, the direction toward the light, shadow resolution, split lambda and
+depth padding for off-screen casters. Rebuild when the camera or light changes.
+The projections use a rounded bounding sphere and texel snapping.
+
+The example renders one R32 float shadow map with a depth attachment per
+cascade. Its fragment shader selects a cascade by camera-space depth, uses
+3x3 PCF and blends near split boundaries. Maps are separate per swapchain image.
+The example uses a fixed directional light and diffuse shading.
+
+```sh
+cmake --build build --target isabell_window_cascades isabell_shaders
+./build/isabell_window_cascades build/shaders/shadow.vert.spv build/shaders/shadow.frag.spv build/shaders/cascade_lit.vert.spv build/shaders/cascade_lit.frag.spv
+```
