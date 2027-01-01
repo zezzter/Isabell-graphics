@@ -318,7 +318,7 @@ static IsabellResult present_frame(IsabellWindow* w, const float color[4], Isabe
     if (r != ISABELL_SUCCESS) goto failed;
     r = isabellResetFences(d, 1, &w->fence[frame]);
     if (r != ISABELL_SUCCESS) goto failed;
-    IsabellPipelineStageFlags stage = record ? ISABELL_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT : ISABELL_PIPELINE_STAGE_TRANSFER_BIT;
+    IsabellPipelineStageFlags stage = record ? ISABELL_PIPELINE_STAGE_ALL_COMMANDS_BIT : ISABELL_PIPELINE_STAGE_TRANSFER_BIT;
     IsabellSubmitInfo submit = {0};
     submit.sType = ISABELL_STRUCTURE_TYPE_SUBMIT_INFO;
     submit.waitSemaphoreCount = 1; submit.pWaitSemaphores = &w->acquired[frame]; submit.pWaitDstStageMask = &stage;

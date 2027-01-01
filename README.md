@@ -147,3 +147,24 @@ cmake --build build --target isabell_window_triangle isabell_shaders
 ```
 
 The window example uses a color-only pipeline. Depth and texture support are available through the resource API.
+
+## 3D scene and lighting
+
+The scene helpers in `<isabell/isabell_scene.h>` bind vertex/index buffers and
+provide column-major matrices for a right-handed camera, perspective and
+rotation. Perspective uses a [0, 1] depth range and flips Y for Vulkan.
+The scene constants helper expects a vertex-stage push constant range of
+128 bytes containing MVP followed by the model matrix.
+
+The SDL2 cube demo uses indexed geometry, a depth attachment per swapchain
+image and simple diffuse lighting with an ambient term. Its normal transform
+assumes rigid transforms or uniform scale.
+
+```sh
+cmake -S . -B build
+cmake --build build --target isabell_window_cube isabell_shaders
+./build/isabell_window_cube build/shaders/cube.vert.spv build/shaders/cube.frag.spv
+```
+
+Pass an optional frame count after the shader paths to exit automatically.
+Shader compilation requires glslc or glslangValidator.
