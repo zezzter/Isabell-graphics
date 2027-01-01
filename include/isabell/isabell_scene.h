@@ -8,6 +8,8 @@ extern "C" {
 typedef struct IsabellMat4 { float m[16]; } IsabellMat4;
 typedef struct IsabellVec3 { float x, y, z; } IsabellVec3;
 IsabellMat4 isabellMatIdentity(void);
+/* Invert a column-major matrix. Returns zero for singular/nonfinite input. */
+int isabellMatInverse(const IsabellMat4* matrix,IsabellMat4* inverse);
 IsabellMat4 isabellMatMultiply(IsabellMat4 a, IsabellMat4 b);
 IsabellMat4 isabellMatRotationY(float radians);
 IsabellMat4 isabellMatRotationX(float radians);

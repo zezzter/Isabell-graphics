@@ -15,11 +15,24 @@ typedef struct IsabellImageResource {
 /* GPU work using the resource must be complete before destruction. */
 IsabellResult isabellCreateDepthImage(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* device,
     uint32_t width, uint32_t height, IsabellFormat format, IsabellImageResource* out);
+/* Depth attachment also usable as a sampled image. */
+IsabellResult isabellCreateSampledDepthImage(IsabellPhysicalDevice physical,const IsabellGraphicsDevice* device,
+    uint32_t width,uint32_t height,IsabellFormat format,IsabellImageResource* out);
 IsabellResult isabellCreateMultisampleImage(IsabellPhysicalDevice physical,const IsabellGraphicsDevice* device,
     uint32_t width,uint32_t height,IsabellFormat format,IsabellSampleCountFlagBits samples,int depth,IsabellImageResource* out);
 /* A sampled color attachment for offscreen passes and render textures. */
 IsabellResult isabellCreateRenderImage(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* device,
     uint32_t width, uint32_t height, IsabellFormat format, IsabellImageResource* out);
+/* Batch color images share one device-local allocation. Images have no
+   individual memory ownership. Destroy them with isabellDestroyImageArena.
+   At most 64 images; all must share a compatible memory type. */
+typedef struct IsabellRenderImageSpec { uint32_t width,height; IsabellFormat format; } IsabellRenderImageSpec;
+typedef struct IsabellImageArena { IsabellDeviceMemory memory; IsabellDeviceSize bytes; } IsabellImageArena;
+IsabellResult isabellCreateImageArena(IsabellPhysicalDevice physical,const IsabellGraphicsDevice* device,
+    const IsabellRenderImageSpec* specs,uint32_t count,IsabellDeviceSize limit,
+    IsabellImageResource* images,IsabellImageArena* arena);
+void isabellDestroyImageArena(const IsabellGraphicsDevice* device,IsabellImageResource* images,
+    uint32_t count,IsabellImageArena* arena);
 /* Allocate an RGBA8 image for queued uploads. Initially UNDEFINED.
    Includes sampled, transfer source and transfer destination usage. */
 IsabellResult isabellCreateUploadImage(IsabellPhysicalDevice physical,const IsabellGraphicsDevice* device,

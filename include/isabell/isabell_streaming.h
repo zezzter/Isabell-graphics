@@ -12,6 +12,11 @@ typedef struct IsabellStreamTexture {
 } IsabellStreamTexture;
 IsabellResult isabellCreateStreamTexture(IsabellPhysicalDevice physical,const IsabellGraphicsDevice* device,
     uint32_t width,uint32_t height,IsabellStreamTexture* out);
+/* Select the finest RGBA8 mip whose upload fits a byte budget. Returns
+   levels (no fit) for invalid input or insufficient budget. Does not change
+   residency or the full image allocation. */
+uint32_t isabellPlanStreamMip(uint32_t width,uint32_t height,uint32_t levels,
+    uint32_t requestedMip,uint64_t uploadBudget);
 /* Upload the next finer mip, starting with the smallest. Waits for graphics
    queue completion. Do not use the old view in later submissions. */
 IsabellResult isabellStreamNextMip(IsabellPhysicalDevice physical,const IsabellGraphicsDevice* device,

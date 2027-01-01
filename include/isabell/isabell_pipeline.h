@@ -43,6 +43,8 @@ typedef struct IsabellGraphicsPipelineDesc {
     /* Optional additional color attachments, up to two. Single-sample only. */
     uint32_t extraColorCount;
     const IsabellFormat* extraColorFormats;
+    /* Store depth for later sampling. Requires a sampled depth image. */
+    int sampledDepth;
 } IsabellGraphicsPipelineDesc;
 
 typedef struct IsabellGraphicsPipeline {

@@ -36,6 +36,10 @@ int isabellWaitWindowEvents(IsabellWindow* window,int timeoutMs);
    must leave the image in PRESENT_SRC_KHR and must not retain the command. */
 typedef IsabellResult (*IsabellWindowRecord)(IsabellCommandBuffer command, uint32_t imageIndex, void* userData);
 IsabellResult isabellPresentRecorded(IsabellWindow* window, IsabellWindowRecord record, void* userData);
+/* Poll frame readiness before acquiring an image. Returns NOT_READY when
+   busy. Swapchain recreation still requires isabellPresentRecorded. Queue
+   presentation itself may block in the platform compositor. */
+IsabellResult isabellTryPresentRecorded(IsabellWindow* window,IsabellWindowRecord record,void* userData);
 /* Clears and presents one frame. Recreates the swapchain when necessary. */
 IsabellResult isabellPresentClear(IsabellWindow* window, const float color[4]);
 void isabellDestroyWindow(IsabellWindow* window);

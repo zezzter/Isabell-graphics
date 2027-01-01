@@ -20,6 +20,11 @@ size_t isabellClusterCount(IsabellClusterGrid grid);
    Return 0 on invalid input or insufficient capacity. */
 int isabellBuildLightClusters(IsabellClusterGrid grid,const IsabellClusterLight* lights,uint32_t lightCount,
     IsabellClusterRange* ranges,size_t rangeCapacity,uint32_t* indices,size_t indexCapacity,size_t* required);
+/* Same builder with caller-owned scratch of lightCount uint32_t entries.
+   Use this in a frame loop to avoid allocating the depth-bin list. */
+int isabellBuildLightClustersWithScratch(IsabellClusterGrid grid,const IsabellClusterLight* lights,
+    uint32_t lightCount,IsabellClusterRange* ranges,size_t rangeCapacity,uint32_t* indices,
+    size_t indexCapacity,size_t* required,uint32_t* scratch,size_t scratchCapacity);
 #ifdef __cplusplus
 }
 #endif

@@ -23,6 +23,11 @@ IsabellResult isabellQueueBufferUpload(IsabellUploadQueue* queue,IsabellBuffer d
 IsabellResult isabellQueueImageUpload(IsabellUploadQueue* queue,IsabellImage image,
     uint32_t width,uint32_t height,const void* data,size_t bytes,
     IsabellImageLayout oldLayout,IsabellPipelineStageFlags oldStage,IsabellAccessFlags oldAccess);
+/* Upload one RGBA8 mip of an existing image. The caller owns view updates
+   and must wait for completion before exposing the mip or destroying views. */
+IsabellResult isabellQueueImageMipUpload(IsabellUploadQueue* queue,IsabellImage image,uint32_t mip,
+    uint32_t width,uint32_t height,const void* data,size_t bytes,IsabellImageLayout oldLayout,
+    IsabellPipelineStageFlags oldStage,IsabellAccessFlags oldAccess);
 /* Wait for all queued copies. Destroy also waits. Destination resources must
    remain alive until completion. */
 IsabellResult isabellFlushUploads(IsabellUploadQueue* queue,uint64_t timeoutNs);
