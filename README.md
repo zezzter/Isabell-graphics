@@ -153,3 +153,11 @@ docs/             Feature guide and upstream notes
 Licensed under [Apache License 2.0](LICENSE). The core header derives from
 Khronos Vulkan-Headers. Loader exports and extension strings retain their Vulkan
 names. See [upstream notes](docs/UPSTREAM.md) for attribution and compatibility.
+
+## Compact deferred rendering
+
+The windowed deferred demo uses octahedral normals, compact color and depth
+formats, and a budget-aware internal resolution. It requests 24-bit RGB
+albedo when supported and falls back to RGBA8 otherwise. Configure
+`ISABELL_GBUFFER_SCALE` and `ISABELL_GBUFFER_BUDGET_MIB` to tune memory.
+See [deferred memory](docs/DEFERRED_MEMORY.md) for the shader layout and tradeoffs.
