@@ -8,12 +8,18 @@ static IsabellResult record(IsabellCommandBuffer cmd,void* data) { (void)cmd; (v
 int main(void) {
     int result=1; IsabellContext c={0}; IsabellGraphicsDevice d={0}; IsabellPhysicalDevice* p=NULL;
     IsabellTransientGraph* graph=NULL; IsabellBufferPool* pool=NULL; uint32_t count=0;
+    IsabellImageArena arena={0}; IsabellImageResource arenaImages[2]={{0}};
     IsabellUploadQueue* uploads=NULL; IsabellImageResource image={0}; IsabellCommands commands={0};
     CHECK(isabellCreateContext(&c,"Transient test")==ISABELL_SUCCESS);
     CHECK(isabellEnumerateAdapters(&c,&count,NULL)==ISABELL_SUCCESS && count);
     p=calloc(count,sizeof(*p)); CHECK(p);
     CHECK(isabellEnumerateAdapters(&c,&count,p)==ISABELL_SUCCESS);
     CHECK(isabellCreateGraphicsDevice(p[0],&d)==ISABELL_SUCCESS);
+    IsabellRenderImageSpec specs[2]={{16,16,ISABELL_FORMAT_R8G8B8A8_UNORM},{32,16,ISABELL_FORMAT_R8G8B8A8_UNORM}};
+    CHECK(isabellCreateImageArena(p[0],&d,specs,2,1,arenaImages,&arena)==ISABELL_ERROR_OUT_OF_DEVICE_MEMORY);
+    CHECK(isabellCreateImageArena(p[0],&d,specs,2,0,arenaImages,&arena)==ISABELL_SUCCESS);
+    CHECK(arena.memory && arena.bytes && arenaImages[0].view && arenaImages[1].view);
+    isabellDestroyImageArena(&d,arenaImages,2,&arena);
     IsabellTransientImageDesc desc[2]={{32,32,ISABELL_FORMAT_R8G8B8A8_UNORM},{32,32,ISABELL_FORMAT_R8G8B8A8_UNORM}};
     IsabellGraphImageUse a={0,ISABELL_GRAPH_COLOR,ISABELL_GRAPH_COLOR};
     IsabellGraphImageUse b={0,ISABELL_GRAPH_SAMPLED,ISABELL_GRAPH_SAMPLED};
@@ -62,6 +68,7 @@ int main(void) {
     CHECK(!memcmp(x.mapped,pixels,64));
     puts("Transient graph, pool and image upload tests passed"); result=0;
 done:
+    isabellDestroyImageArena(&d,arenaImages,2,&arena);
     if (d.handle) isabellDeviceWaitIdle(d.handle);
     isabellDestroyCommands(&d,&commands); isabellDestroyUploadQueue(uploads);
     isabellDestroyImageResource(&d,&image);
