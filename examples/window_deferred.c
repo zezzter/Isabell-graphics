@@ -1,6 +1,8 @@
 #include "isabell_window.h"
 #include "isabell_render.h"
 #include "isabell_resources.h"
+#include "isabell_util.h"
+#include <math.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,7 +34,7 @@ typedef struct Demo {
     IsabellGraphicsPipeline geometry,lighting;
     IsabellSampler sampler;
     Frame* frames;
-    uint32_t count;
+    uint32_t count,gbufferWidth,gbufferHeight;
     float angle;
 } Demo;
 static void release_frames(void* data) {
@@ -49,23 +51,54 @@ static void release_frames(void* data) {
     isabellDestroyGraphicsPipelineResource(d->device,&d->lighting);
     isabellDestroyGraphicsPipelineResource(d->device,&d->geometry);
 }
+static int supports_color(IsabellPhysicalDevice p,IsabellFormat fmt) {
+    IsabellFormatProperties props;
+    isabellGetPhysicalDeviceFormatProperties(p,fmt,&props);
+    IsabellFormatFeatureFlags need=ISABELL_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT|ISABELL_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+    return (props.optimalTilingFeatures&need)==need;
+}
+static float setting(const char* name,float fallback,float lo,float hi) {
+    const char* text=getenv(name);
+    if (!text || !*text) return fallback;
+    char* end=NULL; float v=strtof(text,&end);
+    return end!=text && !*end && isfinite(v) && v>=lo && v<=hi?v:fallback;
+}
 static IsabellResult record(IsabellCommandBuffer cmd,uint32_t index,void* data) {
     Demo* d=data; IsabellWindowImages w;
     IsabellResult r=isabellGetWindowImages(d->window,&w);
     if(r!=ISABELL_SUCCESS || index>=w.count) return ISABELL_ERROR_INITIALIZATION_FAILED;
     uint32_t width=w.extent.width,height=w.extent.height;
-    const IsabellFormat fmt=ISABELL_FORMAT_R16G16B16A16_SFLOAT;
     if(!d->frames) {
+        IsabellFormat albedo=supports_color(d->physical,ISABELL_FORMAT_R8G8B8_UNORM)?
+            ISABELL_FORMAT_R8G8B8_UNORM:ISABELL_FORMAT_R8G8B8A8_UNORM;
+        IsabellFormat normal=supports_color(d->physical,ISABELL_FORMAT_R8G8_UNORM)?
+            ISABELL_FORMAT_R8G8_UNORM:ISABELL_FORMAT_R8G8B8A8_UNORM;
+        IsabellFormatProperties depthProps;
+        isabellGetPhysicalDeviceFormatProperties(d->physical,ISABELL_FORMAT_D16_UNORM,&depthProps);
+        IsabellFormat depth=(depthProps.optimalTilingFeatures&ISABELL_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT)?
+            ISABELL_FORMAT_D16_UNORM:ISABELL_FORMAT_D32_SFLOAT;
+        unsigned bpp=(albedo==ISABELL_FORMAT_R8G8B8_UNORM?3u:4u)+
+            (normal==ISABELL_FORMAT_R8G8_UNORM?2u:4u)+8u+(depth==ISABELL_FORMAT_D16_UNORM?2u:4u);
+        float scale=setting("ISABELL_GBUFFER_SCALE",0.75f,0.1f,1.0f);
+        float budget=setting("ISABELL_GBUFFER_BUDGET_MIB",32.0f,1.0f,65536.0f)*1048576.0f*0.8f;
+        double full=(double)width*height*w.count*bpp;
+        if (full*scale*scale>budget) scale=(float)sqrt(budget/full);
+        IsabellExtent2D extent=isabellRenderExtent((IsabellExtent2D){width,height},scale,8);
+        if (!extent.width || !extent.height) return ISABELL_ERROR_INITIALIZATION_FAILED;
+        d->gbufferWidth=extent.width; d->gbufferHeight=extent.height;
+        fprintf(stderr,"G-buffer %ux%u, formats %d/%d/%d, estimated %u bytes/pixel\n",
+            extent.width,extent.height,(int)albedo,(int)normal,(int)depth,bpp);
         IsabellVertexInputBindingDescription binding={0,sizeof(Vertex),ISABELL_VERTEX_INPUT_RATE_VERTEX};
         IsabellVertexInputAttributeDescription attrs[]={
             {0,0,ISABELL_FORMAT_R32G32B32_SFLOAT,offsetof(Vertex,position)},
             {1,0,ISABELL_FORMAT_R32G32B32_SFLOAT,offsetof(Vertex,normal)}};
         IsabellPushConstantRange pc={ISABELL_SHADER_STAGE_VERTEX_BIT,0,128};
-        IsabellFormat extra[]={fmt,fmt};
+        IsabellFormat extra[]={normal,ISABELL_FORMAT_R16G16B16A16_SFLOAT};
+        IsabellFormat formats[]={albedo,normal,ISABELL_FORMAT_R16G16B16A16_SFLOAT};
         IsabellGraphicsPipelineDesc desc={0};
         desc.vertexShader=d->shaders[0]; desc.fragmentShader=d->shaders[1];
-        desc.colorFormat=fmt; desc.extraColorCount=2; desc.extraColorFormats=extra;
-        desc.depthFormat=ISABELL_FORMAT_D32_SFLOAT;
+        desc.colorFormat=albedo; desc.extraColorCount=2; desc.extraColorFormats=extra;
+        desc.depthFormat=depth;
         desc.finalLayout=ISABELL_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         desc.bindingCount=1; desc.bindings=&binding; desc.attributeCount=2; desc.attributes=attrs;
         desc.pushConstantCount=1; desc.pushConstants=&pc;
@@ -79,12 +112,12 @@ static IsabellResult record(IsabellCommandBuffer cmd,uint32_t index,void* data) 
         for(uint32_t i=0;i<w.count;i++) {
             Frame* f=&d->frames[i]; IsabellImageView views[4]={0};
             for(int j=0;j<3 && r==ISABELL_SUCCESS;j++) {
-                r=isabellCreateRenderImage(d->physical,d->device,width,height,fmt,&f->images[j]);
+                r=isabellCreateRenderImage(d->physical,d->device,d->gbufferWidth,d->gbufferHeight,formats[j],&f->images[j]);
                 views[j]=f->images[j].view;
             }
-            if(r==ISABELL_SUCCESS) r=isabellCreateDepthImage(d->physical,d->device,width,height,ISABELL_FORMAT_D32_SFLOAT,&f->depth);
+            if(r==ISABELL_SUCCESS) r=isabellCreateDepthImage(d->physical,d->device,d->gbufferWidth,d->gbufferHeight,depth,&f->depth);
             views[3]=f->depth.view;
-            if(r==ISABELL_SUCCESS) r=isabellCreateMultiColorFramebuffer(d->device,&d->geometry,views,4,width,height,&f->geometry);
+            if(r==ISABELL_SUCCESS) r=isabellCreateMultiColorFramebuffer(d->device,&d->geometry,views,4,d->gbufferWidth,d->gbufferHeight,&f->geometry);
             if(r==ISABELL_SUCCESS) r=isabellCreateDescriptorResource(d->device,bindings,3,&f->descriptors);
             if(r!=ISABELL_SUCCESS) { release_frames(d); return r; }
             for(int j=0;j<3;j++) isabellWriteTextureDescriptor(d->device,f->descriptors.set,j,views[j],d->sampler);
@@ -105,7 +138,7 @@ static IsabellResult record(IsabellCommandBuffer cmd,uint32_t index,void* data) 
     IsabellMat4 proj=isabellMatPerspective(0.9f,(float)width/height,0.1f,100);
     IsabellMat4 vp=isabellMatMultiply(proj,view);
     const float clear[4]={0,0,0,0},black[4]={0,0,0,1};
-    isabellCmdBeginColorPass(cmd,&d->geometry,f->geometry,width,height,clear);
+    isabellCmdBeginColorPass(cmd,&d->geometry,f->geometry,d->gbufferWidth,d->gbufferHeight,clear);
     isabellCmdBindMesh(cmd,d->vertices.buffer,0,d->indices.buffer,0,ISABELL_INDEX_TYPE_UINT16);
     for(int i=0;i<3;i++) {
         IsabellMat4 model=isabellMatIdentity();
