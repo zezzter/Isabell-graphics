@@ -12,6 +12,7 @@ IsabellResult isabellCreateWindow(const char* title, uint32_t width, uint32_t he
    swapchain recreation or window destruction. Release framebuffers first. */
 typedef struct IsabellWindowImages {
     const IsabellGraphicsDevice* device;
+    IsabellPhysicalDevice physical;
     const IsabellImageView* views;
     uint32_t count;
     IsabellFormat format;
@@ -24,6 +25,10 @@ typedef void (*IsabellWindowImagesRelease)(void* userData);
 void isabellSetWindowImagesRelease(IsabellWindow* window, IsabellWindowImagesRelease release, void* userData);
 /* Returns zero when the window should close. */
 int isabellPollWindow(IsabellWindow* window);
+/* Record into a begun command buffer for the acquired image. The callback
+   must leave the image in PRESENT_SRC_KHR and must not retain the command. */
+typedef IsabellResult (*IsabellWindowRecord)(IsabellCommandBuffer command, uint32_t imageIndex, void* userData);
+IsabellResult isabellPresentRecorded(IsabellWindow* window, IsabellWindowRecord record, void* userData);
 /* Clears and presents one frame. Recreates the swapchain when necessary. */
 IsabellResult isabellPresentClear(IsabellWindow* window, const float color[4]);
 void isabellDestroyWindow(IsabellWindow* window);

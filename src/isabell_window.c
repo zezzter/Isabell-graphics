@@ -242,8 +242,8 @@ fail:
 IsabellResult isabellGetWindowImages(const IsabellWindow* w, IsabellWindowImages* out) {
     if (!out) return ISABELL_ERROR_INITIALIZATION_FAILED;
     memset(out, 0, sizeof(*out));
-    if (!w || !w->views || w->recreate || w->failed) return ISABELL_ERROR_FEATURE_NOT_PRESENT;
-    out->device = &w->device; out->views = w->views; out->count = w->imageCount;
+    if (!w || !w->views || w->failed) return ISABELL_ERROR_FEATURE_NOT_PRESENT;
+    out->device = &w->device; out->physical = w->physical; out->views = w->views; out->count = w->imageCount;
     out->format = w->format; out->extent = w->extent;
     return ISABELL_SUCCESS;
 }
@@ -266,8 +266,8 @@ int isabellPollWindow(IsabellWindow* w) {
     return !w->closed;
 }
 
-IsabellResult isabellPresentClear(IsabellWindow* w, const float color[4]) {
-    if (!w || !color || w->failed) return ISABELL_ERROR_INITIALIZATION_FAILED;
+static IsabellResult present_frame(IsabellWindow* w, const float color[4], IsabellWindowRecord record, void* data) {
+    if (!w || (!color && !record) || w->failed) return ISABELL_ERROR_INITIALIZATION_FAILED;
     IsabellDevice d = w->device.handle;
     if (w->recreate) {
         int x, y; SDL_Vulkan_GetDrawableSize(w->window, &x, &y);
@@ -293,27 +293,32 @@ IsabellResult isabellPresentClear(IsabellWindow* w, const float color[4]) {
     if (r != ISABELL_SUCCESS) goto failed;
     r = isabellBeginCommands(commands);
     if (r != ISABELL_SUCCESS) goto failed;
-    IsabellImageSubresourceRange range = {0};
-    range.aspectMask = ISABELL_IMAGE_ASPECT_COLOR_BIT; range.levelCount = 1; range.layerCount = 1;
-    IsabellImageMemoryBarrier b = {0};
-    b.sType = ISABELL_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-    b.oldLayout = ISABELL_IMAGE_LAYOUT_UNDEFINED; b.newLayout = ISABELL_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    b.dstAccessMask = ISABELL_ACCESS_TRANSFER_WRITE_BIT;
-    b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = ISABELL_QUEUE_FAMILY_IGNORED;
-    b.image = w->images[index]; b.subresourceRange = range;
-    isabellCmdPipelineBarrier(commands->buffer, ISABELL_PIPELINE_STAGE_TRANSFER_BIT,
-        ISABELL_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &b);
-    IsabellClearColorValue clear; memcpy(clear.float32, color, sizeof(clear.float32));
-    isabellCmdClearColorImage(commands->buffer, w->images[index], ISABELL_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clear, 1, &range);
-    b.oldLayout = ISABELL_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; b.newLayout = ISABELL_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-    b.srcAccessMask = ISABELL_ACCESS_TRANSFER_WRITE_BIT; b.dstAccessMask = 0;
-    isabellCmdPipelineBarrier(commands->buffer, ISABELL_PIPELINE_STAGE_TRANSFER_BIT,
-        ISABELL_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, NULL, 0, NULL, 1, &b);
+    if (record) {
+        r = record(commands->buffer, index, data);
+        if (r != ISABELL_SUCCESS) goto failed;
+    } else {
+        IsabellImageSubresourceRange range = {0};
+        range.aspectMask = ISABELL_IMAGE_ASPECT_COLOR_BIT; range.levelCount = 1; range.layerCount = 1;
+        IsabellImageMemoryBarrier b = {0};
+        b.sType = ISABELL_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        b.oldLayout = ISABELL_IMAGE_LAYOUT_UNDEFINED; b.newLayout = ISABELL_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        b.dstAccessMask = ISABELL_ACCESS_TRANSFER_WRITE_BIT;
+        b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = ISABELL_QUEUE_FAMILY_IGNORED;
+        b.image = w->images[index]; b.subresourceRange = range;
+        isabellCmdPipelineBarrier(commands->buffer, ISABELL_PIPELINE_STAGE_TRANSFER_BIT,
+            ISABELL_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &b);
+        IsabellClearColorValue clear; memcpy(clear.float32, color, sizeof(clear.float32));
+        isabellCmdClearColorImage(commands->buffer, w->images[index], ISABELL_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clear, 1, &range);
+        b.oldLayout = ISABELL_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; b.newLayout = ISABELL_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+        b.srcAccessMask = ISABELL_ACCESS_TRANSFER_WRITE_BIT; b.dstAccessMask = 0;
+        isabellCmdPipelineBarrier(commands->buffer, ISABELL_PIPELINE_STAGE_TRANSFER_BIT,
+            ISABELL_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, NULL, 0, NULL, 1, &b);
+    }
     r = isabellEndCommands(commands);
     if (r != ISABELL_SUCCESS) goto failed;
     r = isabellResetFences(d, 1, &w->fence[frame]);
     if (r != ISABELL_SUCCESS) goto failed;
-    IsabellPipelineStageFlags stage = ISABELL_PIPELINE_STAGE_TRANSFER_BIT;
+    IsabellPipelineStageFlags stage = record ? ISABELL_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT : ISABELL_PIPELINE_STAGE_TRANSFER_BIT;
     IsabellSubmitInfo submit = {0};
     submit.sType = ISABELL_STRUCTURE_TYPE_SUBMIT_INFO;
     submit.waitSemaphoreCount = 1; submit.pWaitSemaphores = &w->acquired[frame]; submit.pWaitDstStageMask = &stage;
@@ -333,4 +338,11 @@ IsabellResult isabellPresentClear(IsabellWindow* w, const float color[4]) {
 failed:
     w->failed = 1;
     return r;
+}
+
+IsabellResult isabellPresentClear(IsabellWindow* w, const float color[4]) {
+    return present_frame(w, color, NULL, NULL);
+}
+IsabellResult isabellPresentRecorded(IsabellWindow* w, IsabellWindowRecord record, void* data) {
+    return present_frame(w, NULL, record, data);
 }

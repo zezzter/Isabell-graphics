@@ -64,13 +64,13 @@ The header requires a compatible Vulkan loader and driver to execute graphics co
 
 The public header `<isabell/isabell_resources.h>` provides device-local buffers with optional synchronous staging upload. Use vertex, index, or uniform buffer usage flags as needed. Destroy buffers only after GPU work using them has completed.
 
-`isabellLoadShaderSpirv` creates a shader module from aligned SPIR-V words. Release it with `isabellReleaseShader` when it is no longer needed. Graphics pipelines and shader compilation tooling remain planned.
+`isabellLoadShaderSpirv` creates a shader module from aligned SPIR-V words. Release it with `isabellReleaseShader` when it is no longer needed. Graphics pipelines and optional shader compilation are available.
 
 ## Graphics pipeline
 
 `<isabell/isabell_pipeline.h>` provides a single-color triangle-list pipeline, render pass, framebuffer helpers, and draw recording commands. Supply vertex and fragment modules, the color format, and the desired final image layout. Viewport and scissor are dynamic. Optional vertex descriptions, descriptor layouts, and push constants can be supplied in the pipeline description.
 
-The example GLSL sources live in `examples/shaders/`. If `glslc` or `glslangValidator` is installed, build the `isabell_shaders` target to generate SPIR-V under the build directory. The optional SDL2 backend exposes borrowed swapchain views, format, extent and device through `isabellGetWindowImages` when color attachments are supported. Register `isabellSetWindowImagesRelease` to release dependent framebuffers before views are destroyed. Triangle presentation remains a follow-up.
+The example GLSL sources live in `examples/shaders/`. If `glslc` or `glslangValidator` is installed, build the `isabell_shaders` target to generate SPIR-V under the build directory. The optional SDL2 backend exposes borrowed swapchain views, format, extent and device through `isabellGetWindowImages` when color attachments are supported. Register `isabellSetWindowImagesRelease` to release dependent framebuffers before views are destroyed. Use `isabellPresentRecorded` to record rendering for the acquired image.
 
 ## Getting started
 
@@ -131,3 +131,19 @@ Isabell is licensed under the [Apache License 2.0](LICENSE). You may use, modify
 - **Attribution** — Redistributed copies must include the license and retain applicable copyright and attribution notices. Modified files must be marked as changed.
 - **Patents** — Contributors grant a patent license for claims covered by the Apache 2.0 terms.
 - **Project name** — The license does not grant rights to use the Isabell name or trademarks beyond the limited uses allowed by the license.
+
+## Depth, textures and descriptors
+
+Set `depthFormat` to a supported D32 or D16 format in the pipeline description to enable depth testing and writes. Create a depth image with `isabellCreateDepthImage` and use `isabellCreateDepthFramebuffer`. Use a separate depth image per concurrently used framebuffer, or synchronize access.
+
+`<isabell/isabell_images.h>` provides synchronous RGBA8 texture upload and single-level samplers. `<isabell/isabell_descriptors.h>` creates a single descriptor set, writes texture or buffer bindings, and records graphics descriptor binding. Release resources after GPU work completes.
+
+With SDL2 and a GLSL compiler, build the triangle example and shaders:
+
+```sh
+cmake -S . -B build
+cmake --build build --target isabell_window_triangle isabell_shaders
+./build/isabell_window_triangle build/shaders/triangle.vert.spv build/shaders/triangle.frag.spv
+```
+
+The window example uses a color-only pipeline. Depth and texture support are available through the resource API.

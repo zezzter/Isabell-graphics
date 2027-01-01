@@ -12,6 +12,8 @@ typedef struct IsabellGraphicsPipelineDesc {
     const char* vertexEntry;
     const char* fragmentEntry;
     IsabellFormat colorFormat;
+    /* UNDEFINED disables depth testing. */
+    IsabellFormat depthFormat;
     IsabellImageLayout finalLayout;
     uint32_t bindingCount;
     const IsabellVertexInputBindingDescription* bindings;
@@ -29,6 +31,7 @@ typedef struct IsabellGraphicsPipeline {
     IsabellRenderPass renderPass;
     IsabellPipelineLayout layout;
     IsabellPipeline pipeline;
+    int hasDepth;
 } IsabellGraphicsPipeline;
 
 /* Shader modules may be released after successful pipeline creation. */
@@ -38,6 +41,9 @@ IsabellResult isabellCreateGraphicsPipelineResource(const IsabellGraphicsDevice*
 void isabellDestroyGraphicsPipelineResource(const IsabellGraphicsDevice* device, IsabellGraphicsPipeline* pipeline);
 IsabellResult isabellCreateColorFramebuffer(const IsabellGraphicsDevice* device,
     const IsabellGraphicsPipeline* pipeline, IsabellImageView colorView,
+    uint32_t width, uint32_t height, IsabellFramebuffer* out);
+IsabellResult isabellCreateDepthFramebuffer(const IsabellGraphicsDevice* device,
+    const IsabellGraphicsPipeline* pipeline, IsabellImageView colorView, IsabellImageView depthView,
     uint32_t width, uint32_t height, IsabellFramebuffer* out);
 void isabellDestroyColorFramebuffer(const IsabellGraphicsDevice* device, IsabellFramebuffer framebuffer);
 
