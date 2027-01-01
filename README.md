@@ -78,6 +78,13 @@ helpers for timing averages, dynamic resolution, logical memory budgets,
 stable draw sorting and aligned upload ranges. See
 [frame planning](docs/FRAME_PLANNING.md) for usage and limitations.
 
+## Shader performance
+
+The deferred and screen-space shaders precompute fixed sampling offsets and
+reuse ray transforms. Clustered lighting rejects out-of-range lights using
+squared distances. See [shader performance](docs/SHADER_PERFORMANCE.md) for
+quality considerations and measurement guidance.
+
 ## Features
 
 The 1.x development series includes these building blocks.
