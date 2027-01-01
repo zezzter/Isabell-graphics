@@ -38,6 +38,11 @@ add_library(isabell STATIC
     src/isabell_pbr_maps.c
     src/isabell_temporal.c
     src/isabell_postfx.c
+    src/isabell_world.c
+    src/isabell_frame.c
+    src/isabell_virtual_texture.c
+    src/isabell_pbr_ibl.c
+    src/isabell_gltf.c
 )
 target_include_directories(isabell PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include/isabell")
 target_compile_features(isabell PUBLIC c_std_11)
@@ -90,7 +95,10 @@ if(ISABELL_COMPILE_EXAMPLE_SHADERS)
     find_program(ISABELL_GLSLANG glslangValidator)
     if(ISABELL_GLSLC OR ISABELL_GLSLANG)
         set(shader_outputs)
-        foreach(shader triangle.vert triangle.frag cube.vert cube.frag batch.vert batch.frag post.vert post.frag shadow.vert shadow.frag shadow_lit.vert shadow_lit.frag indirect.comp cull.comp culled.vert pbr.vert pbr.frag cascade_lit.vert cascade_lit.frag skinning.comp pbr_ibl.frag gbuffer.frag deferred.frag particles.comp particles.vert particles.frag motion.vert motion.frag pbr_maps.vert pbr_maps.frag taa.frag motion_blur.frag bloom.frag)
+        foreach(shader triangle.vert triangle.frag cube.vert cube.frag batch.vert batch.frag post.vert post.frag shadow.vert shadow.frag shadow_lit.vert shadow_lit.frag indirect.comp cull.comp culled.vert pbr.vert pbr.frag cascade_lit.vert cascade_lit.frag skinning.comp pbr_ibl.frag gbuffer.frag deferred.frag particles.comp particles.vert particles.frag motion.vert motion.frag pbr_maps.vert pbr_maps.frag taa.frag motion_blur.frag bloom.frag
+            pbr_maps_ibl.frag ssgi.frag height_fog.frag bloom_down.frag bloom_up.frag
+            bloom_composite.frag temporal_upscale.frag decal.frag atmosphere.frag water.vert water.frag
+            virtual_texture.frag terrain.vert terrain.frag volumetric_fog.frag)
             set(src "${CMAKE_CURRENT_SOURCE_DIR}/examples/shaders/${shader}")
             set(dst "${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader}.spv")
             if(ISABELL_GLSLC)
@@ -122,9 +130,18 @@ if(BUILD_TESTING)
         target_link_libraries(${target} PRIVATE Isabell::Isabell)
         add_test(NAME isabell_${test} COMMAND ${target})
     endforeach()
-    # These tests require a GPU and compiled shaders. Run them manually.
+    # These tests require a Vulkan device. Run them manually.
+    add_executable(isabell_gpu_frames_test tests/gpu_frames.c)
+    target_link_libraries(isabell_gpu_frames_test PRIVATE Isabell::Isabell)
+    # The following tests also require compiled shaders.
     add_executable(isabell_gpu_features_test tests/gpu_features.c)
     target_link_libraries(isabell_gpu_features_test PRIVATE Isabell::Isabell)
     add_executable(isabell_gpu_visibility_test tests/gpu_visibility.c)
     target_link_libraries(isabell_gpu_visibility_test PRIVATE Isabell::Isabell)
+endif()
+
+if(BUILD_TESTING)
+    add_executable(isabell_world_test tests/world_helpers.c)
+    target_link_libraries(isabell_world_test PRIVATE Isabell::Isabell)
+    add_test(NAME isabell_world COMMAND isabell_world_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/triangle.gltf" "${CMAKE_CURRENT_SOURCE_DIR}/tests/triangle.glb")
 endif()

@@ -96,3 +96,6 @@ Licensed under [Apache License 2.0](LICENSE). The core header derives from
 Khronos Vulkan-Headers. Loader exports and extension strings retain their Vulkan
 names. See [upstream notes](docs/UPSTREAM.md) for attribution and compatibility.
 
+
+For the additional material, post-processing, world rendering, glTF and
+virtual texture building blocks, see [Rendering extensions](docs/RENDERING_EXTENSIONS.md).
