@@ -53,6 +53,7 @@ add_library(isabell STATIC
     third_party/meshoptimizer/indexcodec.cpp
     third_party/meshoptimizer/vertexfilter.cpp
     src/isabell_screen_effects.c
+    src/isabell_aaa_effects.c
     src/isabell_world_stream.c
     src/isabell_frame_plan.c
 )
@@ -141,7 +142,8 @@ if(ISABELL_COMPILE_EXAMPLE_SHADERS)
         foreach(shader triangle.vert triangle.frag cube.vert cube.frag batch.vert batch.frag post.vert post.frag shadow.vert shadow.frag shadow_lit.vert shadow_lit.frag indirect.comp cull.comp culled.vert pbr.vert pbr.frag cascade_lit.vert cascade_lit.frag skinning.comp pbr_ibl.frag gbuffer.frag deferred.frag particles.comp particles.vert particles.frag motion.vert motion.frag pbr_maps.vert pbr_maps.frag taa.frag motion_blur.frag bloom.frag
             pbr_maps_ibl.frag ssgi.frag ssgi_resolve.frag height_fog.frag bloom_down.frag bloom_up.frag
             bloom_composite.frag temporal_upscale.frag decal.frag atmosphere.frag water.vert water.frag
-            virtual_texture.frag terrain.vert terrain.frag volumetric_fog.frag clustered_lighting.frag cluster_scene.frag)
+            virtual_texture.frag terrain.vert terrain.frag volumetric_fog.frag clustered_lighting.frag cluster_scene.frag
+            hiz_reduce.comp hiz_cull.comp exposure_histogram.comp exposure_adapt.comp exposure_tonemap.frag contact_shadows.frag)
             set(src "${CMAKE_CURRENT_SOURCE_DIR}/examples/shaders/${shader}")
             set(dst "${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader}.spv")
             if(ISABELL_GLSLC)
@@ -228,6 +230,11 @@ if(BUILD_TESTING)
 endif()
 
 if(BUILD_TESTING AND TARGET isabell_shaderc)
+    foreach(shader hiz_reduce.comp hiz_cull.comp exposure_histogram.comp exposure_adapt.comp exposure_tonemap.frag contact_shadows.frag)
+        add_test(NAME isabell_compile_${shader} COMMAND isabell_shaderc -O
+            "${CMAKE_CURRENT_SOURCE_DIR}/examples/shaders/${shader}"
+            -o "${CMAKE_CURRENT_BINARY_DIR}/test_${shader}.spv")
+    endforeach()
     foreach(stage vert frag comp)
         if(stage STREQUAL "comp")
             set(shader cull.comp)
@@ -253,6 +260,9 @@ if(BUILD_TESTING)
 endif()
 
 if(BUILD_TESTING)
+    add_executable(isabell_aaa_effects_test tests/aaa_effects.c)
+    target_link_libraries(isabell_aaa_effects_test PRIVATE Isabell::Isabell)
+    add_test(NAME isabell_aaa_effects COMMAND isabell_aaa_effects_test)
     add_executable(isabell_gltf_runtime_test tests/gltf_runtime.c)
     target_link_libraries(isabell_gltf_runtime_test PRIVATE Isabell::Isabell)
     add_test(NAME isabell_gltf_runtime COMMAND isabell_gltf_runtime_test

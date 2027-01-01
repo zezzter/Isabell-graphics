@@ -53,6 +53,14 @@ The example writes a PPM image and reports GPU graph time when timestamps are
 available. See [rendering extensions](docs/RENDERING_EXTENSIONS.md) for
 resource lifetimes, upload constraints and integration details.
 
+## Hi-Z, auto exposure and contact shadows
+
+The [AAA effects helpers](include/isabell/isabell_aaa_effects.h) add depth
+pyramid planning, a CPU exposure reference and shader parameter layouts.
+Compute shaders provide Hi-Z visibility and histogram-based exposure.
+A fragment shader provides screen-space contact shadows. See
+[pass integration](docs/AAA_EFFECTS.md) for bindings, synchronization and limits.
+
 ## Screen effects integration
 
 The [screen effects API](include/isabell/isabell_screen_effects.h) provides
