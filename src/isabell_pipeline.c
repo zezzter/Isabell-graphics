@@ -137,7 +137,7 @@ IsabellResult isabellCreateGraphicsPipelineResource(const IsabellGraphicsDevice*
     if (depth) info.pDepthStencilState = &ds;
     info.pColorBlendState = &cb; info.pDynamicState = &dyn;
     info.layout = out->layout; info.renderPass = out->renderPass; info.basePipelineIndex = -1;
-    r = isabellCreateGraphicsPipelines(d, ISABELL_NULL_HANDLE, 1, &info, NULL, &out->pipeline);
+    r = isabellCreateGraphicsPipelines(d, desc->cache, 1, &info, NULL, &out->pipeline);
     if (r == ISABELL_SUCCESS) { out->hasDepth = depth; return r; }
 fail:
     isabellDestroyGraphicsPipelineResource(device, out);

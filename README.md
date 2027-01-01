@@ -283,3 +283,25 @@ regular grid without padding or spacing. Sprite positions are clip coordinates.
 The CPU helper tests and the post-processing and indirect cube demos cover
 these paths. GPU graph transitions for buffers, compute sampling, queue-family
 ownership and aliased images remain outside this helper's scope.
+
+## GPU buffer arenas, compute and pipeline caches
+
+`<isabell/isabell_pool.h>` also supports device-local buffer arenas.
+Allocate slices with the alignment required by their usage. Device-local
+slices have no mapped pointer. Uploads currently use a blocking staging copy;
+finish prior GPU use before uploading, freeing or destroying a slice.
+
+`<isabell/isabell_compute.h>` creates compute pipelines on a graphics queue
+that supports compute, dispatches work and provides a compute-to-indirect
+buffer barrier. Pipeline caches can be shared by graphics and compute
+pipelines. Export cache data with a size query followed by a buffer query.
+Only reload data previously exported for the same device and driver. A cache
+with a mismatched header is rejected.
+
+The compute demo writes an indexed draw command into a device-local slice,
+then draws the cube indirectly. It also exercises cache export and reload.
+
+```sh
+cmake --build build --target isabell_window_compute isabell_shaders
+./build/isabell_window_compute build/shaders/cube.vert.spv build/shaders/cube.frag.spv build/shaders/indirect.comp.spv
+```

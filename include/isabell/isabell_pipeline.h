@@ -35,6 +35,8 @@ typedef struct IsabellGraphicsPipelineDesc {
     /* Zero preserves opaque rendering and depth writes. */
     IsabellBlendMode blendMode;
     int disableDepthWrite;
+    /* Optional reusable pipeline cache. */
+    IsabellPipelineCache cache;
 } IsabellGraphicsPipelineDesc;
 
 typedef struct IsabellGraphicsPipeline {

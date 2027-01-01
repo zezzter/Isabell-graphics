@@ -1,6 +1,7 @@
 #ifndef ISABELL_POOL_H_
 #define ISABELL_POOL_H_
 #include "isabell_runtime.h"
+#include <stddef.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -13,6 +14,13 @@ typedef struct IsabellBufferSlice {
 } IsabellBufferSlice;
 IsabellResult isabellCreateBufferPool(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* device,
     IsabellDeviceSize capacity, IsabellBufferUsageFlags usage, IsabellBufferPool** out);
+/* Device-local arena for reusable GPU buffers. Slices have mapped == NULL.
+   Usage includes TRANSFER_DST for uploads. */
+IsabellResult isabellCreateDeviceBufferPool(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* device,
+    IsabellDeviceSize capacity, IsabellBufferUsageFlags usage, IsabellBufferPool** out);
+/* Synchronous staging upload. Finish previous GPU use of the slice first. */
+IsabellResult isabellUploadDevicePoolSlice(IsabellBufferPool* pool, const IsabellBufferSlice* slice,
+    const void* data, size_t bytes);
 IsabellBuffer isabellGetPoolBuffer(const IsabellBufferPool* pool);
 /* Alignment is in bytes. Use device limits when allocating uniform/storage data. */
 IsabellResult isabellAllocatePoolSlice(IsabellBufferPool* pool, IsabellDeviceSize size,

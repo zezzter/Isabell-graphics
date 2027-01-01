@@ -8,7 +8,10 @@ typedef struct Block {
     struct Block *prev, *next;
 } Block;
 struct IsabellBufferPool {
+    IsabellGraphicsDevice graphics;
+    IsabellPhysicalDevice physical;
     IsabellDevice device;
+    int deviceLocal;
     IsabellBuffer buffer;
     IsabellDeviceMemory memory;
     void* mapped;
@@ -26,21 +29,21 @@ void isabellDestroyBufferPool(IsabellBufferPool* p) {
     free(p);
 }
 
-IsabellResult isabellCreateBufferPool(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* d,
-    IsabellDeviceSize capacity, IsabellBufferUsageFlags usage, IsabellBufferPool** out) {
+static IsabellResult create_pool(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* d,
+    IsabellDeviceSize capacity, IsabellBufferUsageFlags usage, int local, IsabellBufferPool** out) {
     if (!out) return ISABELL_ERROR_INITIALIZATION_FAILED;
     *out=NULL;
     if (!physical || !d || !d->handle || !capacity || capacity > SIZE_MAX || !usage)
         return ISABELL_ERROR_INITIALIZATION_FAILED;
     IsabellBufferPool* p=calloc(1,sizeof(*p));
     if (!p) return ISABELL_ERROR_OUT_OF_HOST_MEMORY;
-    p->device=d->handle; p->nextId=1;
+    p->device=d->handle; p->graphics=*d; p->physical=physical; p->deviceLocal=local; p->nextId=1;
     p->blocks=calloc(1,sizeof(*p->blocks));
     if (!p->blocks) { free(p); return ISABELL_ERROR_OUT_OF_HOST_MEMORY; }
     p->blocks->size=capacity;
     IsabellBufferCreateInfo bi={0};
     bi.sType=ISABELL_STRUCTURE_TYPE_BUFFER_CREATE_INFO; bi.size=capacity;
-    bi.usage=usage; bi.sharingMode=ISABELL_SHARING_MODE_EXCLUSIVE;
+    bi.usage=usage | (local ? ISABELL_BUFFER_USAGE_TRANSFER_DST_BIT : 0); bi.sharingMode=ISABELL_SHARING_MODE_EXCLUSIVE;
     IsabellResult r=isabellCreateBuffer(d->handle,&bi,NULL,&p->buffer);
     if (r!=ISABELL_SUCCESS) { p->buffer=ISABELL_NULL_HANDLE; goto fail; }
     IsabellMemoryRequirements req;
@@ -48,7 +51,8 @@ IsabellResult isabellCreateBufferPool(IsabellPhysicalDevice physical, const Isab
     isabellGetBufferMemoryRequirements(d->handle,p->buffer,&req);
     isabellGetPhysicalDeviceMemoryProperties(physical,&props);
     uint32_t type=UINT32_MAX;
-    IsabellMemoryPropertyFlags flags=ISABELL_MEMORY_PROPERTY_HOST_VISIBLE_BIT | ISABELL_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    IsabellMemoryPropertyFlags flags=local ? ISABELL_MEMORY_PROPERTY_DEVICE_LOCAL_BIT :
+        (ISABELL_MEMORY_PROPERTY_HOST_VISIBLE_BIT | ISABELL_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     for (uint32_t i=0;i<props.memoryTypeCount;i++)
         if ((req.memoryTypeBits & (1u<<i)) && (props.memoryTypes[i].propertyFlags & flags)==flags) { type=i; break; }
     if (type==UINT32_MAX) { r=ISABELL_ERROR_FEATURE_NOT_PRESENT; goto fail; }
@@ -58,11 +62,22 @@ IsabellResult isabellCreateBufferPool(IsabellPhysicalDevice physical, const Isab
     if (r!=ISABELL_SUCCESS) { p->memory=ISABELL_NULL_HANDLE; goto fail; }
     r=isabellBindBufferMemory(d->handle,p->buffer,p->memory,0);
     if (r!=ISABELL_SUCCESS) goto fail;
-    r=isabellMapMemory(d->handle,p->memory,0,capacity,0,&p->mapped);
-    if (r!=ISABELL_SUCCESS) { p->mapped=NULL; goto fail; }
+    if (!local) {
+        r=isabellMapMemory(d->handle,p->memory,0,capacity,0,&p->mapped);
+        if (r!=ISABELL_SUCCESS) { p->mapped=NULL; goto fail; }
+    }
     *out=p; return ISABELL_SUCCESS;
 fail:
     isabellDestroyBufferPool(p); return r;
+}
+
+IsabellResult isabellCreateBufferPool(IsabellPhysicalDevice p,const IsabellGraphicsDevice* d,
+    IsabellDeviceSize size,IsabellBufferUsageFlags usage,IsabellBufferPool** out) {
+    return create_pool(p,d,size,usage,0,out);
+}
+IsabellResult isabellCreateDeviceBufferPool(IsabellPhysicalDevice p,const IsabellGraphicsDevice* d,
+    IsabellDeviceSize size,IsabellBufferUsageFlags usage,IsabellBufferPool** out) {
+    return create_pool(p,d,size,usage,1,out);
 }
 
 IsabellBuffer isabellGetPoolBuffer(const IsabellBufferPool* p) {
@@ -98,7 +113,7 @@ IsabellResult isabellAllocatePoolSlice(IsabellBufferPool* p, IsabellDeviceSize s
         b->offset+=pad; b->size=size; b->id=p->nextId++;
         if (suffix) { suffix->offset=b->offset+size; suffix->size=tail; insert_after(b,suffix); }
         out->offset=b->offset; out->size=size; out->id=b->id;
-        out->mapped=(char*)p->mapped+(size_t)b->offset;
+        out->mapped=p->mapped ? (char*)p->mapped+(size_t)b->offset : NULL;
         return ISABELL_SUCCESS;
     }
     return ISABELL_ERROR_OUT_OF_DEVICE_MEMORY;
@@ -119,4 +134,64 @@ int isabellReleasePoolSlice(IsabellBufferPool* p, IsabellBufferSlice* slice) {
         memset(slice,0,sizeof(*slice)); return 1;
     }
     return 0;
+}
+
+IsabellResult isabellUploadDevicePoolSlice(IsabellBufferPool* p,const IsabellBufferSlice* slice,
+    const void* data,size_t bytes) {
+    if (!p || !p->deviceLocal || !slice || !slice->id || !data || !bytes || bytes>slice->size ||
+        slice->offset%4 || bytes%4) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    Block* found=p->blocks;
+    while (found && (found->id!=slice->id || found->offset!=slice->offset || found->size!=slice->size)) found=found->next;
+    if (!found) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    IsabellBuffer staging=ISABELL_NULL_HANDLE;
+    IsabellDeviceMemory memory=ISABELL_NULL_HANDLE;
+    IsabellCommands commands={0};
+    IsabellBufferCreateInfo bi={0};
+    bi.sType=ISABELL_STRUCTURE_TYPE_BUFFER_CREATE_INFO; bi.size=bytes;
+    bi.usage=ISABELL_BUFFER_USAGE_TRANSFER_SRC_BIT; bi.sharingMode=ISABELL_SHARING_MODE_EXCLUSIVE;
+    IsabellResult r=isabellCreateBuffer(p->device,&bi,NULL,&staging);
+    if (r!=ISABELL_SUCCESS) { staging=ISABELL_NULL_HANDLE; goto done; }
+    IsabellMemoryRequirements req; IsabellPhysicalDeviceMemoryProperties props;
+    isabellGetBufferMemoryRequirements(p->device,staging,&req);
+    isabellGetPhysicalDeviceMemoryProperties(p->physical,&props);
+    uint32_t type=UINT32_MAX;
+    IsabellMemoryPropertyFlags flags=ISABELL_MEMORY_PROPERTY_HOST_VISIBLE_BIT|ISABELL_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    for (uint32_t i=0;i<props.memoryTypeCount;i++)
+        if ((req.memoryTypeBits & (1u<<i)) && (props.memoryTypes[i].propertyFlags & flags)==flags) { type=i; break; }
+    if (type==UINT32_MAX) { r=ISABELL_ERROR_FEATURE_NOT_PRESENT; goto done; }
+    IsabellMemoryAllocateInfo ai={0};
+    ai.sType=ISABELL_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO; ai.allocationSize=req.size; ai.memoryTypeIndex=type;
+    r=isabellAllocateMemory(p->device,&ai,NULL,&memory);
+    if (r!=ISABELL_SUCCESS) { memory=ISABELL_NULL_HANDLE; goto done; }
+    r=isabellBindBufferMemory(p->device,staging,memory,0);
+    if (r!=ISABELL_SUCCESS) goto done;
+    void* mapped=NULL;
+    r=isabellMapMemory(p->device,memory,0,bytes,0,&mapped);
+    if (r!=ISABELL_SUCCESS) goto done;
+    memcpy(mapped,data,bytes); isabellUnmapMemory(p->device,memory);
+    r=isabellCreateCommands(&p->graphics,&commands);
+    if (r!=ISABELL_SUCCESS) goto done;
+    r=isabellBeginCommands(&commands);
+    if (r!=ISABELL_SUCCESS) goto done;
+    IsabellBufferMemoryBarrier barrier={0};
+    barrier.sType=ISABELL_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+    barrier.srcAccessMask=ISABELL_ACCESS_MEMORY_READ_BIT|ISABELL_ACCESS_MEMORY_WRITE_BIT;
+    barrier.dstAccessMask=ISABELL_ACCESS_TRANSFER_WRITE_BIT;
+    barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=ISABELL_QUEUE_FAMILY_IGNORED;
+    barrier.buffer=p->buffer; barrier.offset=slice->offset; barrier.size=bytes;
+    isabellCmdPipelineBarrier(commands.buffer,ISABELL_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+        ISABELL_PIPELINE_STAGE_TRANSFER_BIT,0,0,NULL,1,&barrier,0,NULL);
+    IsabellBufferCopy copy={0}; copy.dstOffset=slice->offset; copy.size=bytes;
+    isabellCmdCopyBuffer(commands.buffer,staging,p->buffer,1,&copy);
+    barrier.srcAccessMask=ISABELL_ACCESS_TRANSFER_WRITE_BIT;
+    barrier.dstAccessMask=ISABELL_ACCESS_MEMORY_READ_BIT|ISABELL_ACCESS_MEMORY_WRITE_BIT;
+    isabellCmdPipelineBarrier(commands.buffer,ISABELL_PIPELINE_STAGE_TRANSFER_BIT,
+        ISABELL_PIPELINE_STAGE_ALL_COMMANDS_BIT,0,0,NULL,1,&barrier,0,NULL);
+    r=isabellEndCommands(&commands);
+    if (r==ISABELL_SUCCESS) r=isabellSubmitCommands(&p->graphics,&commands);
+done:
+    isabellDestroyCommands(&p->graphics,&commands);
+    if (staging) isabellDestroyBuffer(p->device,staging,NULL);
+    if (memory) isabellFreeMemory(p->device,memory,NULL);
+    return r;
 }
