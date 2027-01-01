@@ -60,6 +60,12 @@ IsabellApplicationInfo app = {
 
 The header requires a compatible Vulkan loader and driver to execute graphics commands. Platform surface headers and C++ bindings are outside the initial core.
 
+## Shader and buffer resources
+
+The public header `<isabell/isabell_resources.h>` provides device-local buffers with optional synchronous staging upload. Use vertex, index, or uniform buffer usage flags as needed. Destroy buffers only after GPU work using them has completed.
+
+`isabellLoadShaderSpirv` creates a shader module from aligned SPIR-V words. Release it with `isabellReleaseShader` when it is no longer needed. Graphics pipelines and shader compilation tooling remain planned.
+
 ## Getting started
 
 The initial runtime creates a Vulkan instance, lists available GPU adapters, creates a logical device with one graphics queue, and submits an empty command buffer. Build with CMake, a C11 compiler, and a Vulkan loader and driver installed.
