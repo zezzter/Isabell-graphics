@@ -56,6 +56,9 @@ The 1.x development series includes these building blocks.
 | 19 | Motion vectors | [Motion](include/isabell/isabell_motion.h) |
 | 20 | Pipeline cache import and export | [Compute and cache](include/isabell/isabell_compute.h) |
 
+The [feature guide](docs/FEATURE_GUIDE.md#textured-pbr-and-temporal-effects) also
+covers textured PBR, bloom, temporal resolve and motion blur.
+
 The repository also includes SDL2 presentation, 2D quad batching, sprite atlas
 helpers, camera math, GPU timestamps, renderer utilities and offscreen readback.
 

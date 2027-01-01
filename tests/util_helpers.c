@@ -1,4 +1,5 @@
 #include "isabell_util.h"
+#include "isabell_temporal.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdint.h>
@@ -27,5 +28,13 @@ int main(void) {
     REQUIRE(packed==0xff0080ffu);
     float rgba[4]; isabellUnpackRGBA8(packed,rgba);
     REQUIRE(rgba[0]==1 && rgba[2]==0 && rgba[3]==1 && fabsf(rgba[1]-128.0f/255)<0.00001f);
+    float x,y,x2,y2;
+    isabellTemporalJitter(0,&x,&y); isabellTemporalJitter(8,&x2,&y2);
+    REQUIRE(x==x2 && y==y2 && fabsf(x)<0.5f && fabsf(y)<0.5f);
+    isabellTemporalJitter(1,&x2,&y2);
+    REQUIRE(x!=x2 || y!=y2);
+    IsabellTemporalHistory history={0}; history.valid=1; history.frame=3;
+    isabellInvalidateTemporalHistory(&history);
+    REQUIRE(!history.valid && !history.frame);
     puts("Utility tests passed"); return 0;
 }

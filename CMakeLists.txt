@@ -35,6 +35,9 @@ add_library(isabell STATIC
     src/isabell_occlusion.c
     src/isabell_motion.c
     src/isabell_util.c
+    src/isabell_pbr_maps.c
+    src/isabell_temporal.c
+    src/isabell_postfx.c
 )
 target_include_directories(isabell PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include/isabell")
 target_compile_features(isabell PUBLIC c_std_11)
@@ -71,7 +74,7 @@ if(ISABELL_WINDOW_SDL2)
                 endif()
                 target_link_libraries(${name} PRIVATE Isabell::Isabell)
             endfunction()
-            foreach(example cascades particles deferred ibl pbr culling compute shadow post batch cube triangle)
+            foreach(example pbr_maps cascades particles deferred ibl pbr culling compute shadow post batch cube triangle)
                 isabell_add_window_example(isabell_window_${example} examples/window_${example}.c)
             endforeach()
             isabell_add_window_example(isabell_window_example examples/window_clear.c)
@@ -87,7 +90,7 @@ if(ISABELL_COMPILE_EXAMPLE_SHADERS)
     find_program(ISABELL_GLSLANG glslangValidator)
     if(ISABELL_GLSLC OR ISABELL_GLSLANG)
         set(shader_outputs)
-        foreach(shader triangle.vert triangle.frag cube.vert cube.frag batch.vert batch.frag post.vert post.frag shadow.vert shadow.frag shadow_lit.vert shadow_lit.frag indirect.comp cull.comp culled.vert pbr.vert pbr.frag cascade_lit.vert cascade_lit.frag skinning.comp pbr_ibl.frag gbuffer.frag deferred.frag particles.comp particles.vert particles.frag motion.vert motion.frag)
+        foreach(shader triangle.vert triangle.frag cube.vert cube.frag batch.vert batch.frag post.vert post.frag shadow.vert shadow.frag shadow_lit.vert shadow_lit.frag indirect.comp cull.comp culled.vert pbr.vert pbr.frag cascade_lit.vert cascade_lit.frag skinning.comp pbr_ibl.frag gbuffer.frag deferred.frag particles.comp particles.vert particles.frag motion.vert motion.frag pbr_maps.vert pbr_maps.frag taa.frag motion_blur.frag bloom.frag)
             set(src "${CMAKE_CURRENT_SOURCE_DIR}/examples/shaders/${shader}")
             set(dst "${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader}.spv")
             if(ISABELL_GLSLC)

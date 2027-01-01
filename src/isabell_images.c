@@ -81,7 +81,7 @@ IsabellResult isabellCreateRenderImage(IsabellPhysicalDevice physical, const Isa
 }
 
 static IsabellResult create_texture(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* d,
-    uint32_t width, uint32_t height, const void* pixels, size_t bytes, int mipmapped,
+    uint32_t width, uint32_t height, const void* pixels, size_t bytes, IsabellFormat format, int mipmapped,
     uint32_t* mipLevels, IsabellImageResource* out) {
     if (!out) return ISABELL_ERROR_INITIALIZATION_FAILED;
     memset(out, 0, sizeof(*out));
@@ -93,13 +93,13 @@ static IsabellResult create_texture(IsabellPhysicalDevice physical, const Isabel
         levels=isabellMipLevelCount(width,height);
         if (levels > 1) {
             IsabellFormatProperties props;
-            isabellGetPhysicalDeviceFormatProperties(physical, ISABELL_FORMAT_R8G8B8A8_UNORM, &props);
+            isabellGetPhysicalDeviceFormatProperties(physical, format, &props);
             IsabellFormatFeatureFlags need = ISABELL_FORMAT_FEATURE_BLIT_SRC_BIT | ISABELL_FORMAT_FEATURE_BLIT_DST_BIT |
                 ISABELL_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
             if ((props.optimalTilingFeatures & need) != need) return ISABELL_ERROR_FORMAT_NOT_SUPPORTED;
         }
     }
-    IsabellResult r = create_image(physical, d, width, height, ISABELL_FORMAT_R8G8B8A8_UNORM,
+    IsabellResult r = create_image(physical, d, width, height, format,
         ISABELL_IMAGE_USAGE_TRANSFER_DST_BIT | ISABELL_IMAGE_USAGE_SAMPLED_BIT |
         (levels > 1 ? ISABELL_IMAGE_USAGE_TRANSFER_SRC_BIT : 0), ISABELL_IMAGE_ASPECT_COLOR_BIT, levels, ISABELL_SAMPLE_COUNT_1_BIT, out);
     if (r != ISABELL_SUCCESS) return r;
@@ -185,13 +185,17 @@ done:
 
 IsabellResult isabellCreateTextureRGBA8(IsabellPhysicalDevice p, const IsabellGraphicsDevice* d,
     uint32_t w, uint32_t h, const void* pixels, size_t bytes, IsabellImageResource* out) {
-    return create_texture(p, d, w, h, pixels, bytes, 0, NULL, out);
+    return create_texture(p, d, w, h, pixels, bytes, ISABELL_FORMAT_R8G8B8A8_UNORM, 0, NULL, out);
+}
+IsabellResult isabellCreateTextureSrgba8(IsabellPhysicalDevice p,const IsabellGraphicsDevice* d,
+    uint32_t w,uint32_t h,const void* pixels,size_t bytes,IsabellImageResource* out) {
+    return create_texture(p,d,w,h,pixels,bytes,ISABELL_FORMAT_R8G8B8A8_SRGB,0,NULL,out);
 }
 IsabellResult isabellCreateMipTextureRGBA8(IsabellPhysicalDevice p, const IsabellGraphicsDevice* d,
     uint32_t w, uint32_t h, const void* pixels, size_t bytes, uint32_t* levels, IsabellImageResource* out) {
     if (!levels) return ISABELL_ERROR_INITIALIZATION_FAILED;
     *levels = 0;
-    return create_texture(p, d, w, h, pixels, bytes, 1, levels, out);
+    return create_texture(p, d, w, h, pixels, bytes, ISABELL_FORMAT_R8G8B8A8_UNORM, 1, levels, out);
 }
 
 IsabellResult isabellCreateMipSampler(const IsabellGraphicsDevice* d, IsabellFilter filter, uint32_t levels, IsabellSampler* out) {

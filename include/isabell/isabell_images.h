@@ -27,6 +27,9 @@ IsabellResult isabellCreateTextureRGBA8(IsabellPhysicalDevice physical, const Is
    max(1,width>>level) by max(1,height>>level). */
 IsabellResult isabellCreateTextureRGBA32FLevels(IsabellPhysicalDevice physical,const IsabellGraphicsDevice* device,
     uint32_t width,uint32_t height,uint32_t levels,const float* pixels,size_t bytes,IsabellImageResource* out);
+/* Uploads sRGB-encoded RGB with linear alpha. Sampling decodes RGB to linear. */
+IsabellResult isabellCreateTextureSrgba8(IsabellPhysicalDevice physical,const IsabellGraphicsDevice* device,
+    uint32_t width,uint32_t height,const void* pixels,size_t bytes,IsabellImageResource* out);
 /* Generates a full mip chain. Requires linear blit support for RGBA8. */
 IsabellResult isabellCreateMipTextureRGBA8(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* device,
     uint32_t width, uint32_t height, const void* pixels, size_t bytes, uint32_t* mipLevels, IsabellImageResource* out);

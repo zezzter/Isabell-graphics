@@ -342,3 +342,56 @@ places red in the least significant byte of the integer.
 
 The texture streaming and particle helpers use the mip and dispatch utilities
 internally. Run `ctest --test-dir build --output-on-failure` for the CPU tests.
+
+## Textured PBR and temporal effects
+
+The public implementation is C11. GPU shaders are GLSL compiled to SPIR-V,
+as with the existing Vulkan backend.
+
+### Textured PBR
+
+`isabell_pbr_maps.h` creates a material with a base color map, tangent-space
+normal map and packed ORM map. ORM channels are occlusion, roughness and
+metallic. Use `isabellCreateTextureSrgba8` for sRGB-encoded base color data and
+`isabellCreateTextureRGBA8` for linear normal and ORM data. The example shader
+derives its tangent frame from position and UV derivatives. The caller owns
+the images and sampler. The example uses direct lighting and ambient occlusion;
+it does not yet combine the mapped material with IBL.
+
+```sh
+cmake --build build --target isabell_shaders isabell_window_pbr_maps
+./build/isabell_window_pbr_maps build/shaders/pbr_maps.vert.spv build/shaders/pbr_maps.frag.spv
+```
+
+### Bloom
+
+`examples/shaders/bloom.frag` adds a small HDR bright-neighbor filter and
+tone mapping. It accepts the same descriptor and push constant layout as
+`post.frag` and can be used with the post example:
+
+```sh
+./build/isabell_window_post build/shaders/triangle.vert.spv build/shaders/triangle.frag.spv build/shaders/post.vert.spv build/shaders/bloom.frag.spv
+```
+
+This single-pass filter produces local halos. Large-radius bloom needs a
+downsample/upsample chain.
+
+### Temporal antialiasing and motion blur
+
+`isabell_temporal.h` provides two history targets, Halton jitter, descriptor
+creation and resolve parameters for `taa.frag`. Use `post.vert` for the
+fullscreen triangle. Read from `targets[readIndex]` and render into
+`targets[readIndex ^ 1]`. Supply current HDR color and the UV velocity map from
+the motion pass. Bind a valid initialized image for history on the first frame,
+set `valid=0`, and advance history after recording the resolve. Invalidate on
+camera cuts and recreate targets on resize. Synchronize both targets across
+in-flight frames. Jitter values in the push constants are UV offsets in the
+same coordinate convention as the velocity map.
+
+`isabell_postfx.h` supplies descriptors and push constants for
+`motion_blur.frag`. Run it as a fullscreen pass with the HDR scene and UV
+velocity, before tone mapping. The shader caps sample count at 16.
+
+The temporal resolve uses neighborhood color clamping. Depth-based
+disocclusion, reactive masks and temporal upscaling remain future work.
+Temporal and blur integration require application-managed frame scheduling.
