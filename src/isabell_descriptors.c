@@ -16,11 +16,18 @@ IsabellResult isabellCreateDescriptorResource(const IsabellGraphicsDevice* d,
     if (!d || !d->handle || !bindings || !count) return ISABELL_ERROR_INITIALIZATION_FAILED;
     IsabellDescriptorPoolSize* sizes = calloc(count, sizeof(*sizes));
     if (!sizes) return ISABELL_ERROR_OUT_OF_HOST_MEMORY;
+    uint32_t sizeCount=0;
     for (uint32_t i = 0; i < count; ++i) {
         if (!bindings[i].descriptorCount || bindings[i].pImmutableSamplers) {
             free(sizes); return ISABELL_ERROR_INITIALIZATION_FAILED;
         }
-        sizes[i].type = bindings[i].descriptorType; sizes[i].descriptorCount = bindings[i].descriptorCount;
+        uint32_t j=0;
+        while (j<sizeCount && sizes[j].type!=bindings[i].descriptorType) ++j;
+        if (j==sizeCount) { sizes[j].type=bindings[i].descriptorType; ++sizeCount; }
+        if (UINT32_MAX-sizes[j].descriptorCount<bindings[i].descriptorCount) {
+            free(sizes); return ISABELL_ERROR_INITIALIZATION_FAILED;
+        }
+        sizes[j].descriptorCount+=bindings[i].descriptorCount;
     }
     IsabellDescriptorSetLayoutCreateInfo li = {0};
     li.sType = ISABELL_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
@@ -29,7 +36,7 @@ IsabellResult isabellCreateDescriptorResource(const IsabellGraphicsDevice* d,
     if (r != ISABELL_SUCCESS) { out->layout = ISABELL_NULL_HANDLE; goto done; }
     IsabellDescriptorPoolCreateInfo pi = {0};
     pi.sType = ISABELL_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    pi.maxSets = 1; pi.poolSizeCount = count; pi.pPoolSizes = sizes;
+    pi.maxSets = 1; pi.poolSizeCount = sizeCount; pi.pPoolSizes = sizes;
     r = isabellCreateDescriptorPool(d->handle, &pi, NULL, &out->pool);
     if (r != ISABELL_SUCCESS) { out->pool = ISABELL_NULL_HANDLE; goto done; }
     IsabellDescriptorSetAllocateInfo ai = {0};

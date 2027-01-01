@@ -305,3 +305,31 @@ then draws the cube indirectly. It also exercises cache export and reload.
 cmake --build build --target isabell_window_compute isabell_shaders
 ./build/isabell_window_compute build/shaders/cube.vert.spv build/shaders/cube.frag.spv build/shaders/indirect.comp.spv
 ```
+
+## GPU culling and PBR
+
+`<isabell/isabell_culling.h>` records sphere-frustum culling, compacts visible
+IDs on the GPU and prepares one indexed indirect draw. The sample shader uses
+64 threads per workgroup. Bind the three storage buffers described in the
+header and initialize the indirect command with the mesh index count and
+firstInstance zero. The indirect buffer also needs TRANSFER_DST and INDIRECT
+usage. The visible buffer needs room for one uint per object. Both buffers
+must be dedicated to the current work or synchronized with other uses.
+The helper emits barriers for reuse on the same graphics+compute queue.
+Visible ID order is unspecified.
+
+`<isabell/isabell_pbr.h>` provides static linear-color metallic/roughness
+materials. The example shaders implement direct GGX lighting and a simple
+ambient term. Normal transformation assumes rigid or uniform-scale models.
+Environment lighting, textured material maps and prefiltered IBL remain future
+work.
+
+```sh
+cmake --build build --target isabell_window_culling isabell_window_pbr isabell_shaders
+./build/isabell_window_culling build/shaders/cull.comp.spv build/shaders/culled.vert.spv build/shaders/cube.frag.spv 60
+./build/isabell_window_pbr build/shaders/pbr.vert.spv build/shaders/pbr.frag.spv
+```
+
+The culling demo reads back the indirect instance count on a finite run and
+compares it with the CPU frustum result. The PBR demo shows three material
+settings on rotating cubes.
