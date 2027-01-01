@@ -18,9 +18,14 @@ IsabellResult isabellCreateDepthImage(IsabellPhysicalDevice physical, const Isab
 /* Uploads tightly packed RGBA8 pixels and waits for the graphics queue. */
 IsabellResult isabellCreateTextureRGBA8(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* device,
     uint32_t width, uint32_t height, const void* pixels, size_t bytes, IsabellImageResource* out);
+/* Generates a full mip chain. Requires linear blit support for RGBA8. */
+IsabellResult isabellCreateMipTextureRGBA8(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* device,
+    uint32_t width, uint32_t height, const void* pixels, size_t bytes, uint32_t* mipLevels, IsabellImageResource* out);
 void isabellDestroyImageResource(const IsabellGraphicsDevice* device, IsabellImageResource* image);
 /* Linear or nearest filtering, clamp to edge, one mip level. */
 IsabellResult isabellCreateSamplerResource(const IsabellGraphicsDevice* device, IsabellFilter filter, IsabellSampler* out);
+IsabellResult isabellCreateMipSampler(const IsabellGraphicsDevice* device, IsabellFilter filter,
+    uint32_t mipLevels, IsabellSampler* out);
 void isabellDestroySamplerResource(const IsabellGraphicsDevice* device, IsabellSampler sampler);
 #ifdef __cplusplus
 }

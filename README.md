@@ -168,3 +168,23 @@ cmake --build build --target isabell_window_cube isabell_shaders
 
 Pass an optional frame count after the shader paths to exit automatically.
 Shader compilation requires glslc or glslangValidator.
+
+## Mipmaps and buffer pooling
+
+`isabellCreateMipTextureRGBA8` uploads RGBA8 pixels and generates the full mip
+chain with GPU blits when the format supports linear blitting. It returns the
+level count for `isabellCreateMipSampler`. Uploads currently wait for the
+graphics queue. The original texture helper still creates one level.
+
+`<isabell/isabell_pool.h>` provides a persistently mapped, host-coherent
+buffer arena. Allocate aligned slices, write through their mapped pointers and
+bind the shared buffer with each slice's offset. Free slices are coalesced.
+The pool is intended for reusable CPU-written data. Memory placement is chosen
+for host visibility and may differ from device-local VRAM.
+
+The caller must synchronize GPU use before overwriting or releasing slices and
+before destroying the pool. Pool operations require external synchronization.
+Use the physical device's alignment limits for uniform and storage buffers.
+
+Performance, memory usage and runtime validation remain to be measured in
+the next testing stage.

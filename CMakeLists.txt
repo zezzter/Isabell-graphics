@@ -6,7 +6,7 @@ if(NOT ISABELL_VULKAN_LOADER)
     message(FATAL_ERROR "Vulkan loader not found. Install the Vulkan runtime or set ISABELL_VULKAN_LOADER.")
 endif()
 
-add_library(isabell STATIC src/isabell_runtime.c src/isabell_clear.c src/isabell_resources.c src/isabell_pipeline.c src/isabell_images.c src/isabell_descriptors.c src/isabell_scene.c)
+add_library(isabell STATIC src/isabell_runtime.c src/isabell_clear.c src/isabell_resources.c src/isabell_pipeline.c src/isabell_images.c src/isabell_descriptors.c src/isabell_scene.c src/isabell_pool.c)
 target_include_directories(isabell PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/include/isabell")
 target_compile_features(isabell PUBLIC c_std_11)
 target_link_libraries(isabell PUBLIC "${ISABELL_VULKAN_LOADER}")

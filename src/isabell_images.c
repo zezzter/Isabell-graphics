@@ -19,7 +19,7 @@ void isabellDestroyImageResource(const IsabellGraphicsDevice* d, IsabellImageRes
 
 static IsabellResult create_image(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* d,
     uint32_t width, uint32_t height, IsabellFormat format, IsabellImageUsageFlags usage,
-    IsabellImageAspectFlags aspect, IsabellImageResource* out) {
+    IsabellImageAspectFlags aspect, uint32_t levels, IsabellImageResource* out) {
     if (!out) return ISABELL_ERROR_INITIALIZATION_FAILED;
     memset(out, 0, sizeof(*out));
     if (!physical || !d || !d->handle || !width || !height) return ISABELL_ERROR_INITIALIZATION_FAILED;
@@ -27,7 +27,7 @@ static IsabellResult create_image(IsabellPhysicalDevice physical, const IsabellG
     info.sType = ISABELL_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
     info.imageType = ISABELL_IMAGE_TYPE_2D; info.format = format;
     info.extent.width = width; info.extent.height = height; info.extent.depth = 1;
-    info.mipLevels = info.arrayLayers = 1; info.samples = ISABELL_SAMPLE_COUNT_1_BIT;
+    info.mipLevels = levels; info.arrayLayers = 1; info.samples = ISABELL_SAMPLE_COUNT_1_BIT;
     info.tiling = ISABELL_IMAGE_TILING_OPTIMAL; info.usage = usage;
     info.sharingMode = ISABELL_SHARING_MODE_EXCLUSIVE; info.initialLayout = ISABELL_IMAGE_LAYOUT_UNDEFINED;
     IsabellResult r = isabellCreateImage(d->handle, &info, NULL, &out->image);
@@ -45,7 +45,7 @@ static IsabellResult create_image(IsabellPhysicalDevice physical, const IsabellG
     IsabellImageViewCreateInfo view = {0};
     view.sType = ISABELL_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO; view.image = out->image;
     view.viewType = ISABELL_IMAGE_VIEW_TYPE_2D; view.format = format;
-    view.subresourceRange.aspectMask = aspect; view.subresourceRange.levelCount = view.subresourceRange.layerCount = 1;
+    view.subresourceRange.aspectMask = aspect; view.subresourceRange.levelCount = levels; view.subresourceRange.layerCount = 1;
     r = isabellCreateImageView(d->handle, &view, NULL, &out->view);
     if (r == ISABELL_SUCCESS) return r;
     out->view = ISABELL_NULL_HANDLE;
@@ -62,18 +62,32 @@ IsabellResult isabellCreateDepthImage(IsabellPhysicalDevice physical, const Isab
     if (format != ISABELL_FORMAT_D32_SFLOAT && format != ISABELL_FORMAT_D16_UNORM)
         return ISABELL_ERROR_FORMAT_NOT_SUPPORTED;
     return create_image(physical, d, width, height, format, ISABELL_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
-        ISABELL_IMAGE_ASPECT_DEPTH_BIT, out);
+        ISABELL_IMAGE_ASPECT_DEPTH_BIT, 1, out);
 }
 
-IsabellResult isabellCreateTextureRGBA8(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* d,
-    uint32_t width, uint32_t height, const void* pixels, size_t bytes, IsabellImageResource* out) {
+static IsabellResult create_texture(IsabellPhysicalDevice physical, const IsabellGraphicsDevice* d,
+    uint32_t width, uint32_t height, const void* pixels, size_t bytes, int mipmapped,
+    uint32_t* mipLevels, IsabellImageResource* out) {
     if (!out) return ISABELL_ERROR_INITIALIZATION_FAILED;
     memset(out, 0, sizeof(*out));
     if (!physical || !d || !d->handle || !pixels || !width || !height ||
         width > SIZE_MAX / 4 / height || bytes != (size_t)width * height * 4)
         return ISABELL_ERROR_INITIALIZATION_FAILED;
+    uint32_t levels = 1;
+    if (mipmapped) {
+        uint32_t dim = width > height ? width : height;
+        while (dim > 1) { dim /= 2; ++levels; }
+        if (levels > 1) {
+            IsabellFormatProperties props;
+            isabellGetPhysicalDeviceFormatProperties(physical, ISABELL_FORMAT_R8G8B8A8_UNORM, &props);
+            IsabellFormatFeatureFlags need = ISABELL_FORMAT_FEATURE_BLIT_SRC_BIT | ISABELL_FORMAT_FEATURE_BLIT_DST_BIT |
+                ISABELL_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+            if ((props.optimalTilingFeatures & need) != need) return ISABELL_ERROR_FORMAT_NOT_SUPPORTED;
+        }
+    }
     IsabellResult r = create_image(physical, d, width, height, ISABELL_FORMAT_R8G8B8A8_UNORM,
-        ISABELL_IMAGE_USAGE_TRANSFER_DST_BIT | ISABELL_IMAGE_USAGE_SAMPLED_BIT, ISABELL_IMAGE_ASPECT_COLOR_BIT, out);
+        ISABELL_IMAGE_USAGE_TRANSFER_DST_BIT | ISABELL_IMAGE_USAGE_SAMPLED_BIT |
+        (levels > 1 ? ISABELL_IMAGE_USAGE_TRANSFER_SRC_BIT : 0), ISABELL_IMAGE_ASPECT_COLOR_BIT, levels, out);
     if (r != ISABELL_SUCCESS) return r;
     IsabellBuffer buffer = ISABELL_NULL_HANDLE;
     IsabellDeviceMemory memory = ISABELL_NULL_HANDLE;
@@ -108,13 +122,38 @@ IsabellResult isabellCreateTextureRGBA8(IsabellPhysicalDevice physical, const Is
     barrier.dstAccessMask = ISABELL_ACCESS_TRANSFER_WRITE_BIT;
     barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = ISABELL_QUEUE_FAMILY_IGNORED;
     barrier.image = out->image; barrier.subresourceRange.aspectMask = ISABELL_IMAGE_ASPECT_COLOR_BIT;
-    barrier.subresourceRange.levelCount = barrier.subresourceRange.layerCount = 1;
+    barrier.subresourceRange.levelCount = levels; barrier.subresourceRange.layerCount = 1;
     isabellCmdPipelineBarrier(commands.buffer, ISABELL_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
         ISABELL_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &barrier);
     IsabellBufferImageCopy copy = {0};
     copy.imageSubresource.aspectMask = ISABELL_IMAGE_ASPECT_COLOR_BIT; copy.imageSubresource.layerCount = 1;
     copy.imageExtent.width = width; copy.imageExtent.height = height; copy.imageExtent.depth = 1;
     isabellCmdCopyBufferToImage(commands.buffer, buffer, out->image, ISABELL_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+    int32_t sw = (int32_t)width, sh = (int32_t)height;
+    for (uint32_t i = 1; i < levels; ++i) {
+        barrier.subresourceRange.baseMipLevel = i - 1; barrier.subresourceRange.levelCount = 1;
+        barrier.oldLayout = ISABELL_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.newLayout = ISABELL_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        barrier.srcAccessMask = ISABELL_ACCESS_TRANSFER_WRITE_BIT; barrier.dstAccessMask = ISABELL_ACCESS_TRANSFER_READ_BIT;
+        isabellCmdPipelineBarrier(commands.buffer, ISABELL_PIPELINE_STAGE_TRANSFER_BIT,
+            ISABELL_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &barrier);
+        int32_t dw = sw > 1 ? sw / 2 : 1, dh = sh > 1 ? sh / 2 : 1;
+        IsabellImageBlit blit = {0};
+        blit.srcSubresource.aspectMask = blit.dstSubresource.aspectMask = ISABELL_IMAGE_ASPECT_COLOR_BIT;
+        blit.srcSubresource.mipLevel = i - 1; blit.dstSubresource.mipLevel = i;
+        blit.srcSubresource.layerCount = blit.dstSubresource.layerCount = 1;
+        blit.srcOffsets[1].x = sw; blit.srcOffsets[1].y = sh; blit.srcOffsets[1].z = 1;
+        blit.dstOffsets[1].x = dw; blit.dstOffsets[1].y = dh; blit.dstOffsets[1].z = 1;
+        isabellCmdBlitImage(commands.buffer, out->image, ISABELL_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            out->image, ISABELL_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, ISABELL_FILTER_LINEAR);
+        barrier.oldLayout = ISABELL_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        barrier.newLayout = ISABELL_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barrier.srcAccessMask = ISABELL_ACCESS_TRANSFER_READ_BIT; barrier.dstAccessMask = ISABELL_ACCESS_SHADER_READ_BIT;
+        isabellCmdPipelineBarrier(commands.buffer, ISABELL_PIPELINE_STAGE_TRANSFER_BIT,
+            ISABELL_PIPELINE_STAGE_ALL_GRAPHICS_BIT, 0, 0, NULL, 0, NULL, 1, &barrier);
+        sw = dw; sh = dh;
+    }
+    barrier.subresourceRange.baseMipLevel = levels - 1; barrier.subresourceRange.levelCount = 1;
     barrier.oldLayout = ISABELL_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; barrier.newLayout = ISABELL_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     barrier.srcAccessMask = ISABELL_ACCESS_TRANSFER_WRITE_BIT; barrier.dstAccessMask = ISABELL_ACCESS_SHADER_READ_BIT;
     isabellCmdPipelineBarrier(commands.buffer, ISABELL_PIPELINE_STAGE_TRANSFER_BIT,
@@ -126,22 +165,37 @@ done:
     if (buffer) isabellDestroyBuffer(d->handle, buffer, NULL);
     if (memory) isabellFreeMemory(d->handle, memory, NULL);
     if (r != ISABELL_SUCCESS) isabellDestroyImageResource(d, out);
+    else if (mipLevels) *mipLevels = levels;
     return r;
 }
 
-IsabellResult isabellCreateSamplerResource(const IsabellGraphicsDevice* d, IsabellFilter filter, IsabellSampler* out) {
+IsabellResult isabellCreateTextureRGBA8(IsabellPhysicalDevice p, const IsabellGraphicsDevice* d,
+    uint32_t w, uint32_t h, const void* pixels, size_t bytes, IsabellImageResource* out) {
+    return create_texture(p, d, w, h, pixels, bytes, 0, NULL, out);
+}
+IsabellResult isabellCreateMipTextureRGBA8(IsabellPhysicalDevice p, const IsabellGraphicsDevice* d,
+    uint32_t w, uint32_t h, const void* pixels, size_t bytes, uint32_t* levels, IsabellImageResource* out) {
+    if (!levels) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    *levels = 0;
+    return create_texture(p, d, w, h, pixels, bytes, 1, levels, out);
+}
+
+IsabellResult isabellCreateMipSampler(const IsabellGraphicsDevice* d, IsabellFilter filter, uint32_t levels, IsabellSampler* out) {
     if (!out) return ISABELL_ERROR_INITIALIZATION_FAILED;
     *out = ISABELL_NULL_HANDLE;
-    if (!d || !d->handle || (filter != ISABELL_FILTER_NEAREST && filter != ISABELL_FILTER_LINEAR))
+    if (!levels || !d || !d->handle || (filter != ISABELL_FILTER_NEAREST && filter != ISABELL_FILTER_LINEAR))
         return ISABELL_ERROR_INITIALIZATION_FAILED;
     IsabellSamplerCreateInfo info = {0};
     info.sType = ISABELL_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-    info.magFilter = info.minFilter = filter; info.mipmapMode = ISABELL_SAMPLER_MIPMAP_MODE_NEAREST;
+    info.magFilter = info.minFilter = filter; info.mipmapMode = filter == ISABELL_FILTER_LINEAR ? ISABELL_SAMPLER_MIPMAP_MODE_LINEAR : ISABELL_SAMPLER_MIPMAP_MODE_NEAREST;
     info.addressModeU = info.addressModeV = info.addressModeW = ISABELL_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    info.maxLod = 0; info.maxAnisotropy = 1;
+    info.maxLod = (float)(levels - 1); info.maxAnisotropy = 1;
     IsabellResult r = isabellCreateSampler(d->handle, &info, NULL, out);
     if (r != ISABELL_SUCCESS) *out = ISABELL_NULL_HANDLE;
     return r;
+}
+IsabellResult isabellCreateSamplerResource(const IsabellGraphicsDevice* d, IsabellFilter filter, IsabellSampler* out) {
+    return isabellCreateMipSampler(d, filter, 1, out);
 }
 void isabellDestroySamplerResource(const IsabellGraphicsDevice* d, IsabellSampler sampler) {
     if (d && d->handle && sampler) isabellDestroySampler(d->handle, sampler, NULL);
