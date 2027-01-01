@@ -106,3 +106,33 @@ claiming a performance gain.
 
 The manual `isabell_gpu_frames_test` exercises scheduler reuse and upload
 bounds on a Vulkan device.
+
+## Transient graph, uploads and clustered lighting
+
+- `isabellCreateTransientGraph` infers image hazards in declaration order,
+  schedules passes and reuses identical color images with non-overlapping
+  lifetimes. It supports color, sampled and copy-source states. Callbacks must
+  leave images in the declared state. Use separate graphs for overlapping
+  frames or wait for completion. The allocation limit covers the graph's
+  Vulkan image allocations; zero disables the limit. The limit is checked
+  after each image is created. Imported images, depth, multi-queue scheduling
+  and general heap aliasing are not supported by this helper.
+- `isabellGetPoolStats` reports live slices, free space, largest free block
+  and allocated Vulkan bytes for a fixed buffer pool. It does not report
+  system-wide VRAM budget.
+- `isabellCreateUploadQueue` reserves reusable staging slots. Queue buffer
+  copies with `isabellQueueBufferUpload`; retry on NOT_READY. The queue uses
+  the graphics queue and emits a destination barrier. Keep destinations alive
+  until `isabellFlushUploads` completes. Previous destination uses must be
+  synchronized. Texture uploads still use the existing synchronous path.
+- `isabellBuildLightClusters` creates conservative view-space light lists
+  with logarithmic depth slices. The shader `clustered_lighting.frag`
+  consumes the ranges, indices and lights as std430 buffers. Use a camera
+  looking down -Z and matching projection, UV orientation and depth range.
+  The current CPU builder tests each light against each cluster.
+- `isabell_clustered_offscreen` renders a procedural G-buffer, clustered
+  lighting and readback through the graph. It uploads light data through the
+  staging queue and reports GPU graph time when timestamps are supported.
+  Build the `isabell_shaders` target and pass `post.vert.spv`,
+  `cluster_scene.frag.spv`, `clustered_lighting.frag.spv` and an output PPM
+  path to the executable. This example is headless.
