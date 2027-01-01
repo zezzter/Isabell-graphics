@@ -42,7 +42,8 @@ The initial C runtime supports context creation, GPU enumeration, and logical gr
 - [ ] Define the API architecture and core abstractions
 - [ ] Establish the Vulkan backend
 - [ ] Implement core resource and command handling
-- [ ] Build a minimal rendering example
+- [x] Add window presentation and clear-color example
+- [ ] Build a minimal triangle rendering example
 - [ ] Publish initial documentation and developer guidance
 
 ## C core header
@@ -69,7 +70,7 @@ cmake --build build
 ./build/isabell_example
 ```
 
-On multi-configuration generators, the executable may be under `build/Debug/`. The example lists adapters, initializes a graphics device on the first adapter, and submits an empty command buffer. Destroy command pools before their device. The submit helper waits for the graphics queue to become idle. Destroy graphics devices before destroying their context. The clear demo writes a solid-color offscreen image to a PPM file. Window presentation and triangle rendering are still planned.
+On multi-configuration generators, the executable may be under `build/Debug/`. The example lists adapters, initializes a graphics device on the first adapter, and submits an empty command buffer. Destroy command pools before their device. The submit helper waits for the graphics queue to become idle. Destroy graphics devices before destroying their context. The clear demo writes a solid-color offscreen image to a PPM file. Triangle rendering is still planned.
 
 To test offscreen clear and readback, run:
 
@@ -78,6 +79,18 @@ To test offscreen clear and readback, run:
 ```
 
 This writes `isabell-clear.ppm` in the current directory. The blocking `isabellClearPixels` helper in `include/isabell/isabell_clear.h` returns RGBA8 pixels to caller-owned memory.
+
+### Window presentation
+
+If SDL2 development files are available, CMake builds the optional SDL2 window backend and demo. Run:
+
+```sh
+./build/isabell_window_example
+```
+
+Pass a frame count, such as `60`, to exit automatically. Set `ISABELL_WINDOW_SDL2=OFF` to disable the backend. The window API is declared in `<isabell/isabell_window.h>` and is available when the `ISABELL_HAS_SDL2` target definition is set.
+
+The demo presents a clear color using a swapchain. It keeps two frames in flight, reuses command pools and synchronization objects, and recreates the swapchain after resize. Window calls run on the main thread. The backend currently requires a graphics queue that also supports presentation and swapchain images supporting transfer destination usage. GPU resources are released when the window is destroyed.
 
 ### Reusing clear resources
 
