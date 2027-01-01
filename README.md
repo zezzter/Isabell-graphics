@@ -31,7 +31,9 @@ cmake --build build --target isabell_shaders isabell_window_deferred
 ```
 
 On multi-configuration generators, executables may be under `build/Release/`.
-Shader compilation is available only when CMake finds a supported compiler.
+Shader compilation uses glslc, glslangValidator or the optional shaderc
+wrapper when its shared library is installed. Build `isabell_shaderc` to use
+the wrapper directly. See [shader compilation](docs/SHADER_COMPILATION.md).
 
 ## Clustered renderer example
 
@@ -124,6 +126,8 @@ helpers, camera math, GPU timestamps, renderer utilities and offscreen readback.
 | `ISABELL_BUILD_EXAMPLE` | ON | Build examples and benchmarks |
 | `ISABELL_WINDOW_SDL2` | ON | Enable SDL2 backend when available |
 | `ISABELL_COMPILE_EXAMPLE_SHADERS` | ON | Generate shader targets when a compiler is found |
+| `ISABELL_BUILD_SHADERC_WRAPPER` | ON | Build the wrapper when shaderc is available |
+| `ISABELL_OPTIMIZE_SHADERC_OUTPUT` | ON | Optimize wrapper-generated shaders |
 | `BUILD_TESTING` | ON | Build tests |
 
 ## Repository layout
