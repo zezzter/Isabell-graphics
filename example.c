@@ -32,6 +32,14 @@ int main(void) {
         result = isabellCreateGraphicsDevice(adapters[0], &device);
         if (result == ISABELL_SUCCESS) {
             printf("Graphics device ready (queue family %u)\n", (unsigned)device.graphicsQueueFamily);
+            IsabellCommands commands = {0};
+            result = isabellCreateCommands(&device, &commands);
+            if (result == ISABELL_SUCCESS) result = isabellBeginCommands(&commands);
+            if (result == ISABELL_SUCCESS) result = isabellEndCommands(&commands);
+            if (result == ISABELL_SUCCESS) result = isabellSubmitCommands(&device, &commands);
+            if (result == ISABELL_SUCCESS) puts("Command buffer submitted successfully");
+            else fprintf(stderr, "Command submission failed: %d\n", (int)result);
+            isabellDestroyCommands(&device, &commands);
             isabellDestroyGraphicsDevice(&device);
         } else {
             fprintf(stderr, "Graphics device creation failed: %d\n", (int)result);

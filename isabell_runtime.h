@@ -17,6 +17,11 @@ typedef struct IsabellGraphicsDevice {
     uint32_t graphicsQueueFamily;
 } IsabellGraphicsDevice;
 
+typedef struct IsabellCommands {
+    IsabellCommandPool pool;
+    IsabellCommandBuffer buffer;
+} IsabellCommands;
+
 /* Initialize a Vulkan-backed context. Destroy it after successful creation. */
 IsabellResult isabellCreateContext(IsabellContext* context, const char* applicationName);
 void isabellDestroyContext(IsabellContext* context);
@@ -30,6 +35,14 @@ IsabellResult isabellEnumerateAdapters(const IsabellContext* context,
 IsabellResult isabellCreateGraphicsDevice(IsabellPhysicalDevice physicalDevice,
                                           IsabellGraphicsDevice* device);
 void isabellDestroyGraphicsDevice(IsabellGraphicsDevice* device);
+
+/* Commands must be destroyed before their graphics device. */
+IsabellResult isabellCreateCommands(const IsabellGraphicsDevice* device, IsabellCommands* commands);
+IsabellResult isabellBeginCommands(const IsabellCommands* commands);
+IsabellResult isabellEndCommands(const IsabellCommands* commands);
+/* Submit one recorded buffer and wait for the graphics queue to finish. */
+IsabellResult isabellSubmitCommands(const IsabellGraphicsDevice* device, const IsabellCommands* commands);
+void isabellDestroyCommands(const IsabellGraphicsDevice* device, IsabellCommands* commands);
 
 #ifdef __cplusplus
 }

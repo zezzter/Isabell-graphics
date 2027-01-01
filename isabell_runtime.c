@@ -77,3 +77,63 @@ void isabellDestroyGraphicsDevice(IsabellGraphicsDevice* device) {
         device->graphicsQueueFamily = 0;
     }
 }
+
+IsabellResult isabellCreateCommands(const IsabellGraphicsDevice* device, IsabellCommands* commands) {
+    if (!device || device->handle == ISABELL_NULL_HANDLE || !commands)
+        return ISABELL_ERROR_INITIALIZATION_FAILED;
+    commands->pool = ISABELL_NULL_HANDLE;
+    commands->buffer = NULL;
+    IsabellCommandPoolCreateInfo poolInfo = {0};
+    poolInfo.sType = ISABELL_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+    poolInfo.flags = ISABELL_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+    poolInfo.queueFamilyIndex = device->graphicsQueueFamily;
+    IsabellResult result = isabellCreateCommandPool(device->handle, &poolInfo, NULL, &commands->pool);
+    if (result != ISABELL_SUCCESS) {
+        commands->pool = ISABELL_NULL_HANDLE;
+        return result;
+    }
+    IsabellCommandBufferAllocateInfo alloc = {0};
+    alloc.sType = ISABELL_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    alloc.commandPool = commands->pool;
+    alloc.level = ISABELL_COMMAND_BUFFER_LEVEL_PRIMARY;
+    alloc.commandBufferCount = 1;
+    result = isabellAllocateCommandBuffers(device->handle, &alloc, &commands->buffer);
+    if (result != ISABELL_SUCCESS) {
+        isabellDestroyCommandPool(device->handle, commands->pool, NULL);
+        commands->pool = ISABELL_NULL_HANDLE;
+        commands->buffer = NULL;
+    }
+    return result;
+}
+
+IsabellResult isabellBeginCommands(const IsabellCommands* commands) {
+    if (!commands || !commands->buffer) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    IsabellCommandBufferBeginInfo info = {0};
+    info.sType = ISABELL_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    return isabellBeginCommandBuffer(commands->buffer, &info);
+}
+
+IsabellResult isabellEndCommands(const IsabellCommands* commands) {
+    if (!commands || !commands->buffer) return ISABELL_ERROR_INITIALIZATION_FAILED;
+    return isabellEndCommandBuffer(commands->buffer);
+}
+
+IsabellResult isabellSubmitCommands(const IsabellGraphicsDevice* device, const IsabellCommands* commands) {
+    if (!device || !device->graphicsQueue || !commands || !commands->buffer)
+        return ISABELL_ERROR_INITIALIZATION_FAILED;
+    IsabellSubmitInfo info = {0};
+    info.sType = ISABELL_STRUCTURE_TYPE_SUBMIT_INFO;
+    info.commandBufferCount = 1;
+    info.pCommandBuffers = &commands->buffer;
+    IsabellResult result = isabellQueueSubmit(device->graphicsQueue, 1, &info, ISABELL_NULL_HANDLE);
+    if (result != ISABELL_SUCCESS) return result;
+    return isabellQueueWaitIdle(device->graphicsQueue);
+}
+
+void isabellDestroyCommands(const IsabellGraphicsDevice* device, IsabellCommands* commands) {
+    if (device && device->handle != ISABELL_NULL_HANDLE && commands && commands->pool != ISABELL_NULL_HANDLE) {
+        isabellDestroyCommandPool(device->handle, commands->pool, NULL);
+        commands->pool = ISABELL_NULL_HANDLE;
+        commands->buffer = NULL;
+    }
+}
