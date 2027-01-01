@@ -6,6 +6,14 @@ layout(set=0,binding=1) uniform sampler2D normalTex;
 layout(set=0,binding=2) uniform sampler2D positionTex;
 layout(push_constant) uniform Camera { mat4 vp; } camera;
 const vec3 eye=vec3(0,2.3,6);
+vec2 signNotZero(vec2 v) { return mix(vec2(1),vec2(-1),lessThan(v,vec2(0))); }
+vec3 decodeNormal(vec2 encoded) {
+    vec2 f=encoded*2.0-1.0;
+    vec3 n=vec3(f,1.0-abs(f.x)-abs(f.y));
+    if(n.z<0.0) n.xy=(1.0-abs(n.yx))*signNotZero(n.xy);
+    return normalize(n);
+}
+float decodeRoughness(float alpha) { return clamp(alpha*2.0-1.0,0.0,1.0); }
 // Fixed spiral offsets in pixels avoid per-fragment trigonometry.
 const vec2 aoOffsets[12]=vec2[12](
     vec2(3.000000,0.000000),
@@ -60,9 +68,9 @@ vec3 reflection(vec3 p,vec3 n,float rough) {
         float tolerance=0.12+distanceAlong*0.025;
         vec3 separation=hit.xyz-p;
         if(dot(error,error)<tolerance*tolerance && dot(separation,separation)>0.0225) {
-            vec4 nr=textureLod(normalTex,q,0);
+            vec3 normal=decodeNormal(textureLod(normalTex,q,0).xy);
             vec3 base=textureLod(albedoTex,q,0).rgb;
-            return lit(hit.xyz,normalize(nr.xyz),base,nr.w)*(1.0-rough);
+            return lit(hit.xyz,normal,base,decodeRoughness(hit.w))*(1.0-rough);
         }
     }
     return vec3(0);
@@ -70,9 +78,9 @@ vec3 reflection(vec3 p,vec3 n,float rough) {
 void main() {
     vec4 pos=texture(positionTex,uv);
     if(pos.w<0.5) { color=vec4(0.025,0.04,0.07,1); return; }
-    vec4 nr=texture(normalTex,uv);
-    vec3 n=normalize(nr.xyz),base=texture(albedoTex,uv).rgb;
-    vec3 hdr=lit(pos.xyz,n,base,nr.w)*ambientOcclusion(pos.xyz,n);
-    hdr+=reflection(pos.xyz,n,nr.w)*0.25*(1.0-nr.w);
+    vec3 n=decodeNormal(texture(normalTex,uv).xy),base=texture(albedoTex,uv).rgb;
+    float rough=decodeRoughness(pos.w);
+    vec3 hdr=lit(pos.xyz,n,base,rough)*ambientOcclusion(pos.xyz,n);
+    hdr+=reflection(pos.xyz,n,rough)*0.25*(1.0-rough);
     color=vec4(pow(hdr/(1.0+hdr),vec3(1.0/2.2)),1);
 }
