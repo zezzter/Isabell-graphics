@@ -469,3 +469,17 @@ cmake --build build --target isabell_lod_benchmark
 
 The benchmark compares two million CPU LOD selections and checks their
 checksums. Results depend on the compiler, CPU and distance distribution.
+
+## Renderer utilities
+
+`<isabell/isabell_util.h>` provides mip level counts, compute dispatch group
+counts, aligned render extents for dynamic resolution, centered aspect-fit
+rectangles, sRGB/linear conversion and RGBA8 packing.
+
+Render extents round down to the requested alignment where possible and retain
+at least one pixel per axis. Fit rectangles can be used for viewport and
+scissor setup. Color conversions operate on normalized values. RGBA8 packing
+places red in the least significant byte of the integer.
+
+The texture streaming and particle helpers use the mip and dispatch utilities
+internally. Run `ctest --test-dir build --output-on-failure` for the CPU tests.

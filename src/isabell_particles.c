@@ -1,4 +1,5 @@
 #include "isabell_particles.h"
+#include "isabell_util.h"
 #include <string.h>
 _Static_assert(sizeof(IsabellParticle)==32 && sizeof(IsabellParticleStep)==48,"Particle shader layout");
 IsabellResult isabellCmdStepParticles(IsabellCommandBuffer cmd,const IsabellComputePipeline* p,
@@ -15,7 +16,7 @@ IsabellResult isabellCmdStepParticles(IsabellCommandBuffer cmd,const IsabellComp
         0,0,NULL,1,&b,0,NULL);
     isabellCmdBindDescriptorSets(cmd,ISABELL_PIPELINE_BIND_POINT_COMPUTE,p->layout,0,1,&set,0,NULL);
     isabellCmdPushConstants(cmd,p->layout,ISABELL_SHADER_STAGE_COMPUTE_BIT,0,sizeof(*step),step);
-    isabellCmdDispatchCompute(cmd,p,(step->count+63)/64,1,1);
+    isabellCmdDispatchCompute(cmd,p,isabellDispatchGroups(step->count,64),1,1);
     b.srcAccessMask=ISABELL_ACCESS_SHADER_WRITE_BIT; b.dstAccessMask=ISABELL_ACCESS_SHADER_READ_BIT;
     isabellCmdPipelineBarrier(cmd,ISABELL_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
         ISABELL_PIPELINE_STAGE_COMPUTE_SHADER_BIT|ISABELL_PIPELINE_STAGE_VERTEX_SHADER_BIT,0,0,NULL,1,&b,0,NULL);

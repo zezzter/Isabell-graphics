@@ -1,4 +1,5 @@
 #include "isabell_images.h"
+#include "isabell_util.h"
 #include <string.h>
 
 static uint32_t memory_type(IsabellPhysicalDevice physical, uint32_t bits, IsabellMemoryPropertyFlags flags) {
@@ -89,8 +90,7 @@ static IsabellResult create_texture(IsabellPhysicalDevice physical, const Isabel
         return ISABELL_ERROR_INITIALIZATION_FAILED;
     uint32_t levels = 1;
     if (mipmapped) {
-        uint32_t dim = width > height ? width : height;
-        while (dim > 1) { dim /= 2; ++levels; }
+        levels=isabellMipLevelCount(width,height);
         if (levels > 1) {
             IsabellFormatProperties props;
             isabellGetPhysicalDeviceFormatProperties(physical, ISABELL_FORMAT_R8G8B8A8_UNORM, &props);
@@ -288,8 +288,7 @@ IsabellResult isabellCreateStreamTexture(IsabellPhysicalDevice p,const IsabellGr
     if (!out) return ISABELL_ERROR_INITIALIZATION_FAILED;
     memset(out,0,sizeof(*out));
     if (!w || !h) return ISABELL_ERROR_INITIALIZATION_FAILED;
-    uint32_t levels=1,x=w,y=h;
-    while (x>1 || y>1) { x=x>1?x/2:1; y=y>1?y/2:1; ++levels; }
+    uint32_t levels=isabellMipLevelCount(w,h);
     IsabellResult r=create_image(p,d,w,h,ISABELL_FORMAT_R8G8B8A8_UNORM,
         ISABELL_IMAGE_USAGE_TRANSFER_DST_BIT|ISABELL_IMAGE_USAGE_SAMPLED_BIT,ISABELL_IMAGE_ASPECT_COLOR_BIT,
         levels,ISABELL_SAMPLE_COUNT_1_BIT,&out->image);
