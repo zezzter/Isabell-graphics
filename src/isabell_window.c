@@ -260,17 +260,24 @@ void isabellSetWindowTitle(IsabellWindow* w, const char* title) {
     if (w && title) SDL_SetWindowTitle(w->window, title);
 }
 
+static void handle_window_event(IsabellWindow* w,const SDL_Event* e) {
+    if (e->type == SDL_QUIT) w->closed = 1;
+    if (e->type == SDL_WINDOWEVENT && e->window.windowID == SDL_GetWindowID(w->window)) {
+        if (e->window.event == SDL_WINDOWEVENT_CLOSE) w->closed = 1;
+        if (e->window.event == SDL_WINDOWEVENT_SIZE_CHANGED) w->recreate = 1;
+    }
+}
 int isabellPollWindow(IsabellWindow* w) {
     if (!w) return 0;
     SDL_Event e;
-    while (SDL_PollEvent(&e)) {
-        if (e.type == SDL_QUIT) w->closed = 1;
-        if (e.type == SDL_WINDOWEVENT && e.window.windowID == SDL_GetWindowID(w->window)) {
-            if (e.window.event == SDL_WINDOWEVENT_CLOSE) w->closed = 1;
-            if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) w->recreate = 1;
-        }
-    }
+    while (SDL_PollEvent(&e)) handle_window_event(w,&e);
     return !w->closed;
+}
+int isabellWaitWindowEvents(IsabellWindow* w,int timeoutMs) {
+    if (!w || w->closed) return 0;
+    SDL_Event e;
+    if (SDL_WaitEventTimeout(&e,timeoutMs<0?-1:timeoutMs)) handle_window_event(w,&e);
+    return isabellPollWindow(w);
 }
 
 static IsabellResult present_frame(IsabellWindow* w, const float color[4], IsabellWindowRecord record, void* data) {
