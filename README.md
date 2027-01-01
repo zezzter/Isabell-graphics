@@ -196,3 +196,24 @@ FPS, the Vulkan device name, and available Linux DRM GPU busy and VRAM counters.
 VRAM is device-wide usage, including other applications. GPU busy and VRAM show
 N/A when the driver does not expose the corresponding sysfs counters or the
 device cannot be uniquely matched. These counters do not establish leak freedom.
+
+## Batched quads for 2D and 2.5D
+
+`<isabell/isabell_batch.h>` collects quads in a persistently mapped vertex
+buffer and uses a pre-uploaded index buffer. One batch records one indexed draw.
+Vertices carry clip-space XYZ, UV and color. The sample shader uses one texture
+atlas descriptor. Use a depth-enabled pipeline for 2.5D depth testing.
+
+Create one batch per in-flight resource slot. Call `isabellBeginQuadBatch`
+only after its previous GPU work has completed. The window record callback
+waits for earlier rendering of the acquired image, allowing a batch per image.
+The current sample pipeline writes opaque colors. Transparent sprite blending
+and sorting require additional pipeline and ordering support.
+
+```sh
+cmake --build build --target isabell_window_batch isabell_shaders
+./build/isabell_window_batch build/shaders/batch.vert.spv build/shaders/batch.frag.spv
+```
+
+The demo submits 1,000 quads in one draw. Comparative GPU and CPU timing
+measurements are still needed to quantify the speedup.

@@ -27,7 +27,9 @@ void isabellSetWindowImagesRelease(IsabellWindow* window, IsabellWindowImagesRel
 void isabellSetWindowTitle(IsabellWindow* window, const char* title);
 /* Returns zero when the window should close. */
 int isabellPollWindow(IsabellWindow* window);
-/* Record into a begun command buffer for the acquired image. The callback
+/* Previous rendering for the acquired image has completed before the callback.
+   Per-image CPU-written resources may be updated here. Record into a begun
+   command buffer for the acquired image. The callback
    must leave the image in PRESENT_SRC_KHR and must not retain the command. */
 typedef IsabellResult (*IsabellWindowRecord)(IsabellCommandBuffer command, uint32_t imageIndex, void* userData);
 IsabellResult isabellPresentRecorded(IsabellWindow* window, IsabellWindowRecord record, void* userData);

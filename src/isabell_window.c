@@ -19,6 +19,7 @@ struct IsabellWindow {
     IsabellFormat format;
     IsabellExtent2D extent;
     IsabellSemaphore* finished;
+    IsabellFence* imageFences;
     uint32_t imageCount;
     IsabellSemaphore acquired[2];
     IsabellFence fence[2];
@@ -38,6 +39,7 @@ static void drop_swapchain(IsabellWindow* w) {
         for (uint32_t i = 0; i < w->imageCount; ++i)
             if (w->finished[i]) isabellDestroySemaphore(d, w->finished[i], NULL);
     }
+    free(w->imageFences); w->imageFences = NULL;
     free(w->finished); free(w->images);
     w->finished = NULL; w->images = NULL; w->imageCount = 0;
     if (w->swapchain) isabellDestroySwapchainKHR(d, w->swapchain, NULL);
@@ -100,7 +102,8 @@ static IsabellResult make_swapchain(IsabellWindow* w) {
     w->format = format.format; w->extent = extent;
     w->images = calloc(w->imageCount, sizeof(*w->images));
     w->finished = calloc(w->imageCount, sizeof(*w->finished));
-    if (!w->images || !w->finished) return ISABELL_ERROR_OUT_OF_HOST_MEMORY;
+    w->imageFences = calloc(w->imageCount, sizeof(*w->imageFences));
+    if (!w->images || !w->finished || !w->imageFences) return ISABELL_ERROR_OUT_OF_HOST_MEMORY;
     r = isabellGetSwapchainImagesKHR(w->device.handle, w->swapchain, &w->imageCount, w->images);
     if (r != ISABELL_SUCCESS) return r;
     if (info.imageUsage & ISABELL_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) {
@@ -292,6 +295,11 @@ static IsabellResult present_frame(IsabellWindow* w, const float color[4], Isabe
     if (r == ISABELL_ERROR_OUT_OF_DATE_KHR) { w->recreate = 1; return r; }
     if (r != ISABELL_SUCCESS && r != ISABELL_SUBOPTIMAL_KHR) return r;
     if (r == ISABELL_SUBOPTIMAL_KHR) w->recreate = 1;
+    /* Permit CPU updates to resources associated with this acquired image. */
+    if (w->imageFences[index] && w->imageFences[index] != w->fence[frame]) {
+        r = isabellWaitForFences(d, 1, &w->imageFences[index], ISABELL_TRUE, UINT64_MAX);
+        if (r != ISABELL_SUCCESS) goto failed;
+    }
     /* The pool permits reset. The previous submission has completed. */
     r = isabellResetCommandBuffer(commands->buffer, 0);
     if (r != ISABELL_SUCCESS) goto failed;
@@ -330,6 +338,7 @@ static IsabellResult present_frame(IsabellWindow* w, const float color[4], Isabe
     submit.signalSemaphoreCount = 1; submit.pSignalSemaphores = &w->finished[index];
     r = isabellQueueSubmit(w->device.graphicsQueue, 1, &submit, w->fence[frame]);
     if (r != ISABELL_SUCCESS) goto failed;
+    w->imageFences[index] = w->fence[frame];
     IsabellPresentInfoKHR present = {0};
     present.sType = ISABELL_STRUCTURE_TYPE_PRESENT_INFO_KHR;
     present.waitSemaphoreCount = 1; present.pWaitSemaphores = &w->finished[index];
